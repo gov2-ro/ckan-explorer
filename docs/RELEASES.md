@@ -1,5 +1,6 @@
 # Releases
 
+- v0.13.0 — 2026-11-03 — `tools/download-resources.py`: download all resource files of a `package_search` result; P9a and P9b added to the backlog.
 - v0.12.0 — 2026-10-27 — Portal page: one filterable dataset list, organization links, RSS of recent updates, file size and file-type stats; sample portal portal.opendata.dk.
 - v0.11.0 — 2026-10-27 — P7 dataset browser in the portal pages (`browse.py`), P8 fields fetch spec; HDX data removed.
 - v0.10.0 — 2026-10-27 — Skip large portals during development (`active` column); `.gitignore` fixed, `data/` no longer tracked.

@@ -1,5 +1,20 @@
 # Activity
 
+## 2026-11-03 — Download of the data.gov.ro SEAP files (user request)
+
+**Done**
+- Added `tools/download-resources.py`: reads a saved `package_search` JSON and downloads every resource file, one folder per dataset. It resumes, because it skips complete files.
+- Ran it for data.gov.ro, `q=seap e-licitatie achizitii publice`, organization `agentia-pentru-agenda-digitala-a-romaniei`: 12 datasets, 291 resources, 15 GB, saved to `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-adr-achizitii-publice-dump`.
+
+**Hard**
+- Measured before the run: 229 of 291 resources have a `size` field (9.8 GB in total); 62 have none.
+- First run: 245 of 291 files, 46 failures. All 46 were old (2007-2015) `http://data.gov.ro/storage/f/...` CSV links, which return 503 after a redirect. The `https://` links work. The script now upgrades `http://` to `https://`; the second run had 0 failures.
+- `requests` is not installed, so the script uses only the standard library.
+- Not checked: the size of each downloaded file against the portal `size` field. Only the file count (291) was checked.
+
+**Decided**
+- A tool for one-off downloads lives in `tools/`, not in the main scripts. Cost: the filtered fetch (P9a) and the size preview are still open in the backlog.
+
 ## 2026-10-28 — README rewrite with screenshots
 
 **Done**
