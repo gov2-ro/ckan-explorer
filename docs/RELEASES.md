@@ -1,5 +1,6 @@
 # Releases
 
+- v0.29.0 — 2026-12-07 — P10c3 parser v3: `_total` column on every table (3,736 totals rows), vertical merged cells filled, code-row headers fixed (164 to 0), wide sparse columns to notes (max columns 16,373 to 285; Parquet 760 to 450 MB).
 - v0.28.0 — 2026-12-07 — P12 design: MCP server for data.gov.ro (usable-table kinds and tiers, series, totals rows, tools on the ins.gov2.ro pattern); briefs P10c3 and P12a.
 - v0.27.0 — 2026-12-07 — P10c2 parser v2: 99.3% of wave-1 files give a table (93.0% in v1), no read errors, Romanian numbers typed (`6.130` is 6130), section and code rows, headerless blocks; 60 new labels; `tools/compare-datapusher.py`.
 - v0.26.0 — 2026-12-07 — P11b explorer fixes: grid caps very wide tables at 100 columns (API `_columns`), one-line cells that open on click, full-width SQL answer, Romanian example names and counts, date filters.

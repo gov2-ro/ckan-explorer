@@ -293,6 +293,90 @@ class TestParseTables(unittest.TestCase):
         t, _, _, amb = pt.typed_column(['1.234.567', '6.130'])
         self.assertEqual((t, amb), ('BIGINT', False))
 
+    # ---- round 3 (v3)
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_total_column_marks_totals_rows(self):
+        files = os.path.join(self.tmp, 'files')
+        d = os.path.join(files, 'r1'); os.makedirs(d)
+        lines = ['Judet,Someri,Femei', 'TOTAL:,60,30', 'Alba,10,5', 'Total general,50,25', 'Arad,20,10', 'Bihor,30,15', 'Total,60,30']
+        open(os.path.join(d, 'f.csv'), 'w').write('\n'.join(lines) + '\n')
+        d2 = os.path.join(files, 'r2'); os.makedirs(d2)   # last row found by the totals rule only
+        open(os.path.join(d2, 'f.csv'), 'w').write('Judet,Someri\nAlba,10\nArad,20\nBihor,30\nSuma judete,60\n')
+        cat = os.path.join(self.tmp, 'cat.jsonl'); open(cat, 'w').write('')
+        out = os.path.join(self.tmp, 'out')
+        pt.run(files, cat, out)
+        con = duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True)
+        pq = os.path.join(out, con.execute("select parquet_path from tables where table_id='r1/0/0'").fetchone()[0])
+        self.assertEqual(con.execute("select trim(judet), _total from read_parquet('%s')" % pq).fetchall(),
+                         [('TOTAL:', True), ('Alba', False), ('Total general', True), ('Arad', False), ('Bihor', False), ('Total', True)])
+        self.assertEqual(con.execute("select total_rows, data_rows from tables where table_id='r1/0/0'").fetchone(), (3, 6))
+        pq = os.path.join(out, con.execute("select parquet_path from tables where table_id='r2/0/0'").fetchone()[0])
+        self.assertEqual([r[0] for r in con.execute("select _total from read_parquet('%s')" % pq).fetchall()], [False, False, False, True])
+        self.assertEqual(pt.plain('TOTĂ:'), 'tota')
+        self.assertTrue(pt.is_total_row([None, 'TOTAL GENERAL', 5]))
+        self.assertFalse(pt.is_total_row(['Totalitate', 5]))
+
+    def test_vertical_merge_filled_down(self):
+        rows = [['Categorie', 'Subcategorie']] + [['A', 's1'], [None, 's2'], [None, 's3'], ['B', 's4'], [None, 's5'], ['C', 's6']]
+        merges = [((1, 0), (3, 0)), ((4, 0), (5, 0)), ((0, 0), (0, 1))]   # the last range is in the header: no fill
+        (t,) = pt.extract_tables(rows, merges)
+        self.assertEqual(t['cols'][0], ['A', 'A', 'A', 'B', 'B', 'C'])
+        self.assertIn('merged_cells_filled', t['issues'])
+        (t2,) = pt.extract_tables(rows, [])
+        self.assertEqual(t2['cols'][0][1], None)
+        self.assertNotIn('merged_cells_filled', t2['issues'])
+
+    def test_code_row_header_uses_row_above(self):
+        codes = ['C0', 'C1', 'C2', 'C3', 'C4=C2+C3']
+        body = [[str(i), 'Alba', 10 + i, 20 + i, 30 + 2 * i] for i in range(1, 7)]
+        # the header block, a blank row, then the code row and the data
+        rows = [['SITUATIE'], [], ['Nr. crt', 'Specialitate', 'Medici', None, None], [None, None, 'Spec.', 'Primari', 'TOTAL'], []] + [codes] + body
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual((t['header_first'], t['header_last']), (2, 3))
+        self.assertEqual(t['sources'], ['Nr. crt', 'Specialitate', 'Medici / Spec.', 'Medici / Primari', 'Medici / TOTAL'])
+        self.assertEqual(t['codes'], codes)
+        self.assertEqual(t['nrows'], 6)
+        self.assertGreaterEqual(t['confidence'], 0.7)
+        # a header row, a code row, the data (the header was not found before when it had few cells)
+        rows = [['Nr', 'Judet', 'Suma', 'Din care'], codes[:4]] + [r[:4] for r in body[:3]]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'], ['Nr', 'Judet', 'Suma', 'Din care'])
+        self.assertEqual(t['codes'], codes[:4])
+        # no header-like row above: the table stays, with a confidence of 0.5 or less
+        rows = [codes] + body
+        (t,) = pt.extract_tables(rows)
+        self.assertIn('code_row_header', t['issues'])
+        self.assertLessEqual(t['confidence'], 0.5)
+        self.assertEqual(t['nrows'], 6)
+
+    def test_letter_header_is_code_row(self):
+        W = 3
+        self.assertTrue(pt.is_code_header(['A', 'B', 'C'], W))
+        self.assertTrue(pt.is_code_header(['A', 'B'], 2))
+        self.assertFalse(pt.is_code_header(['M', 'F', 'A'], W))      # not in order
+        self.assertFalse(pt.is_code_header(['Judet', 'Suma', 'Total'], W))
+        rows = [['Codificare pentru natura tranzactiei'], [], ['A', 'B']] + [['%d. Categorie' % i, '%d. Descriere lunga a tranzactiei' % i] for i in range(1, 8)]
+        (t,) = pt.extract_tables(rows)
+        self.assertIn('code_row_header', t['issues'])
+        self.assertLessEqual(t['confidence'], 0.5)
+        self.assertEqual(t['nrows'], 7)
+
+    def test_sparse_wide_columns_to_notes(self):
+        W = 60
+        hdr = ['Col%d' % i for i in range(3)] + [None] * (W - 3)
+        rows = [hdr]
+        for i in range(6):
+            r = ['x%d' % i, 10 + i, 20 + i] + [None] * (W - 3)
+            rows.append(r)
+        rows[3][10] = 'stray'; rows[1][40] = 'other'
+        rows[2][50] = 'two'; rows[4][50] = 'values'   # two values: the column stays
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['ncols'], 4)
+        self.assertIn('11: stray', t['notes'])
+        self.assertIn('41: other', t['notes'])
+        self.assertIn('sparse_columns_dropped', t['issues'])
+        self.assertEqual(t['nrows'], 6)
+
 
 if __name__ == '__main__':
     unittest.main()

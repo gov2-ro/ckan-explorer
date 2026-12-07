@@ -11,10 +11,12 @@ api.py does not use it: it makes its own view of each table from tables.parquet_
 A resource is skipped when its sha256 and the parser version equal the ones in the catalog.
 The script sends no network requests. It never runs code from an input file.
 The header rule v2 and the ANPM adapter come from tools/parse-spike.py.
+v3: each table has a boolean column `_total` (totals rows are marked, not removed); a vertical merged range below the header fills down;
+a code row is never the header when a header-like row is above it; columns with a blank header and one value or none go to the table notes (wide tables).
 """
 import argparse, collections, csv, datetime as dt, hashlib, json, logging, math, os, re, shutil, sys, tempfile, time, unicodedata, zipfile
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 MAXB = 10 * 1024 * 1024
 ANPM_ORG = 'agentia-nationala-pentru-protectia-mediului'
 ANPM_COLS = ['resource_id', 'station_code', 'station_description', 'parameter_name', 'formula', 'date', 'value',
@@ -75,6 +77,20 @@ def sniff(path):
 # ---------------------------------------------------------------- table finding (header rule v2, from the spike)
 YEAR = re.compile(r'(19|20)\d\d([.,]0)?')
 TOTAL = re.compile(r'^\s*(total|din care|suma|rezultat|sold)\b', re.I)
+TOTAL_WORDS = {'total', 'total general', 'totaluri'}
+SPARSE_MIN_COLS = 50   # v3: a table this wide, with a header, loses its columns that have a blank header and one value or none
+
+
+def plain(v):
+    """Lower case, no diacritics, no trailing punctuation: `TOTAL:` and `Total` give `total`."""
+    s = ''.join(c for c in unicodedata.normalize('NFKD', str(v)) if not unicodedata.combining(c))
+    return re.sub(r'\s+', ' ', s).strip().lower().rstrip(' :.-')
+
+
+def is_total_row(r):
+    """The first non-empty text cell of the row is a total word."""
+    v = next((v for v in r if not empty(v) and kind(v) == 's'), None)
+    return v is not None and plain(v) in TOTAL_WORDS
 
 
 def trim(row):
@@ -127,6 +143,22 @@ def is_code_row(r, W):
         if re.fullmatch(r'\d{1,3}', c):
             ints.append(int(c))
     return all(x < y for x, y in zip(ints, ints[1:]))
+
+
+def is_code_header(r, W):
+    """A header candidate that is a code row: `C0 C1 C4=C2+C3`, or bare column letters in order (`A B C`)."""
+    if not is_code_row(r, W):
+        return False
+    cells = [clean_header_text(v) for v in r if not empty(v)]
+    if all(re.fullmatch(r'[A-Za-z]', c) for c in cells):
+        return len(cells) >= 2 and all(x.lower() < y.lower() for x, y in zip(cells, cells[1:]))
+    return any(re.search(r'\d', c) for c in cells)
+
+
+def text_only(r):
+    """A row with 1 or more non-empty cells, all text (a year counts as text)."""
+    vals = [v for v in r if not empty(v)]
+    return bool(vals) and all(hkind(v) == 's' for v in vals)
 
 
 def is_section_row(r, W):
@@ -186,7 +218,8 @@ def merge_blocks(rows, blocks):
     """Rule A: a block of 1-3 header-like rows, followed within 5 blank rows by another block, joins that block.
     Rule B (v2): a block without a header whose last row is header-like, followed within 5 blank rows by a block
     that starts with a data row (not header-like, not a code row), joins that block. This is the blank row
-    between the header and the data."""
+    between the header and the data. Rule C (v3): a block of 4 rows or fewer, all text, followed within 5 blank rows by a block that
+    starts with a code row, joins that block: the text is the header of the codes."""
     out, i = [], 0
     while i < len(blocks):
         a, b = blocks[i]
@@ -197,6 +230,9 @@ def merge_blocks(rows, blocks):
         elif nxt_ok and find_header(rows, a, b)[0] is None and hdr_like(rows[b - 1]) \
                 and not hdr_like(rows[blocks[i + 1][0]]) and nonempty(rows[blocks[i + 1][0]]) >= 2:
             out.append((a, blocks[i + 1][1])); i += 2
+        elif nxt_ok and is_code_header(rows[blocks[i + 1][0]], 0) and b - a <= 4 and all(text_only(rows[j]) for j in range(a, b) if nonempty(rows[j])) \
+                and sum(1 for j in range(a, b) for v in rows[j] if not empty(v)) >= 2:
+            out.append((a, blocks[i + 1][1])); i += 2   # rule C (v3): header rows, a blank row, then a code row and the data
         else:
             out.append((a, b)); i += 1
     return out
@@ -233,7 +269,33 @@ def analyse_block(rows, a, b):
         if j < b and is_code_row(rows[j], W):
             code_row = rows[j]; j = nb(j + 1)
         hl = h
-        if j + 1 < b and nonempty(rows[j]) >= 2:
+        done = False
+        if is_code_header(rows[h], W):  # v3: the header candidate is a code row; the header is the text above it, in this block
+            up = []
+            for k in range(h - 1, a - 1, -1):
+                if nonempty(rows[k]) == 0:
+                    continue
+                if not text_only(rows[k]) or len(up) >= 3:
+                    break
+                up.insert(0, k)
+            if len(up) > 1 and nonempty(rows[up[0]]) == 1 and next(c for c, v in enumerate(rows[up[0]]) if not empty(v)) == 0:
+                up.pop(0)   # a title row in the first column
+            if up and len({c for k in up for c, v in enumerate(rows[k]) if not empty(v)}) >= 2:
+                code_row = rows[h]; j = nb(h + 1); h = up[0]; hl = up[-1]; done = True
+                if h == a and 'title_rows' in issues:
+                    issues.remove('title_rows')
+                if hl > h:
+                    issues.append('multi_row_header')
+            else:
+                issues.append('code_row_header')
+        elif code_row is None and j < b and not is_code_row(rows[j], W):  # v3: text rows, then a code row: the text rows are header rows
+            run, k = [], j
+            while k < b and len(run) < 3 and text_only(rows[k]) and not is_code_row(rows[k], W):
+                run.append(k); k = nb(k + 1)
+            if run and k < b and is_code_header(rows[k], W):
+                code_row = rows[k]; hl = run[-1]; j = nb(k + 1); done = True
+                issues.append('multi_row_header')
+        if not done and j + 1 < b and nonempty(rows[j]) >= 2:
             nk = [kind(v) for v in rows[j] if not empty(v)]
             j2 = nb(j + 1)
             if j2 < b and is_code_row(rows[j2], W):  # a code row under the sub-header: look at the row after it
@@ -257,7 +319,7 @@ def analyse_block(rows, a, b):
         end -= 1; note_rows.append(rows[end])
     if note_rows:
         issues.append('notes_below')
-    data_idx, sections, cur = [], [], None
+    data_idx, sections, cur, total_last = [], [], None, False
     for i in range(data_start, end):
         if nonempty(rows[i]) == 0:
             continue
@@ -271,6 +333,7 @@ def analyse_block(rows, a, b):
         first = next((v for v in rows[data_idx[-1]] if not empty(v)), None)
         if isinstance(first, str) and TOTAL.match(first) and len(data_idx) > 1:
             issues.append('totals_row')
+            total_last = True
     hdr = rows[h] if h is not None else []
     width = max([len(trim(rows[i])) for i in data_idx] + [len(trim(hdr))])
     hdr_cells = [None if empty(v) else str(v).strip() for v in list(hdr) + [None] * (width - len(hdr))][:width]
@@ -286,7 +349,7 @@ def analyse_block(rows, a, b):
     notes += [text_of(reversed(note_rows))] if note_rows else []
     return dict(start=a, end=end, header_row=h, header_last=hl, data_start=data_start, ncols=width, nrows=nrows,
                 header=hdr_cells, issues=issues, good=good, notes=[n for n in notes if n], W=W,
-                data_idx=data_idx, sections=sections, code_row=code_row)
+                data_idx=data_idx, sections=sections, code_row=code_row, total_last=total_last)
 
 
 # ---------------------------------------------------------------- header names and column types
@@ -503,11 +566,33 @@ def extract_tables(rows, merges=()):
         hfirst, hlast = t['header_row'], t['header_last']
         raw_w = t['ncols']
         data = [list(rows[i]) + [None] * (raw_w - len(rows[i])) if len(rows[i]) < raw_w else list(rows[i][:raw_w]) for i in t['data_idx']]
+        total = [is_total_row(rows[i]) for i in t['data_idx']]   # v3: judged on the source row, before a merged value fills down
+        if t.get('total_last') and total:
+            total[-1] = True
+        pos = {i: k for k, i in enumerate(t['data_idx'])}
+        for (r1, c1), (r2, c2) in merges:   # v3: a merged range that starts on a data row fills its value down
+            if r2 > r1 and r1 in pos and c1 < raw_w:
+                for r in range(r1 + 1, min(r2, t['end'] - 1) + 1):
+                    if r in pos:
+                        for c in range(c1, min(c2, raw_w - 1) + 1):
+                            if not empty(rows[r1][c1]) and empty(data[pos[r]][c]):
+                                data[pos[r]][c] = rows[r1][c1]
+                                if 'merged_cells_filled' not in t['issues']:
+                                    t['issues'].append('merged_cells_filled')
         has_data = [any(not empty(r[c]) for r in data) for c in range(raw_w)]
         texts = header_texts(rows, hfirst, hlast, raw_w, merges, has_data) if hfirst is not None else [''] * raw_w
         keep = [c for c in range(raw_w) if texts[c] or has_data[c]]
         if len(keep) < raw_w:
             t['issues'].append('empty_columns')
+        sparse_note = ''
+        if hfirst is not None and raw_w >= SPARSE_MIN_COLS:   # v3: stray values under a blank header go to the notes
+            stray = [c for c in keep if not texts[c] and sum(1 for r in data if not empty(r[c])) <= 1]
+            if stray:
+                sparse_note = 'columns with a blank header, moved here (column position: value): ' + '; '.join(
+                    '%d: %s' % (c + 1, re.sub(r'\s+', ' ', str(next(r[c] for r in data if not empty(r[c])))).strip()[:200])
+                    for c in stray if has_data[c])
+                keep = [c for c in keep if c not in set(stray)]
+                t['issues'].append('sparse_columns_dropped')
         cr = t.get('code_row')
         codes = [clean_header_text(cr[c]) if cr is not None and c < len(cr) else '' for c in keep]
         texts = [texts[c] for c in keep]
@@ -515,7 +600,7 @@ def extract_tables(rows, merges=()):
         if 'section_rows' in t['issues']:
             texts.append('section'); codes.append(''); cols.append(list(t['sections']))
         issues = sorted(set(t['issues']))
-        notes = [n for n in t['notes'] if n]
+        notes = [n for n in t['notes'] if n] + ([sparse_note] if sparse_note else [])
         reasons = []
         conf = 1.0
 
@@ -558,10 +643,13 @@ def extract_tables(rows, merges=()):
             pen('header_far_from_top', 0.1)
         if 'no_header' in issues:
             pen('no_header', 0.7)
+        if 'code_row_header' in issues:
+            pen('code_row_header', 0.3)
         out.append(dict(
             header_first=hfirst, header_last=hlast, first_data_row=t['data_start'], nrows=len(data), ncols=len(cols),
             sources=texts, names=unique_names(texts), codes=codes, cols=cols, issues=sorted(set(issues)), reasons=reasons,
-            confidence=round(max(0.0, min(1.0, conf if 'no_header' not in issues else min(conf, 0.3))), 2), notes=re.sub(r'\s+', ' ', ' | '.join(notes))[:2000]))
+            confidence=round(max(0.0, min(1.0, conf if 'no_header' not in issues else min(conf, 0.3), 0.5 if 'code_row_header' in issues else 1.0)), 2),
+            total=total, notes=re.sub(r'\s+', ' ', ' | '.join(notes))[:2000]))
     return out
 
 
@@ -694,7 +782,7 @@ create table if not exists resources(resource_id varchar primary key, package_id
   parser_version integer, parsed_at varchar);
 create table if not exists tables(table_id varchar primary key, resource_id varchar, sheet_index integer, sheet_name varchar,
   table_index integer, header_first integer, header_last integer, data_rows bigint, columns integer, confidence double,
-  issues varchar[], reasons varchar[], notes varchar, parquet_path varchar);
+  issues varchar[], reasons varchar[], notes varchar, parquet_path varchar, total_rows integer);
 create table if not exists columns(table_id varchar, position integer, source_text varchar, name varchar, type varchar,
   empty_share double, notes varchar, format varchar);
 create table if not exists datapusher(resource_id varchar, table_id varchar, datapusher_fields varchar[], our_header varchar[],
@@ -782,10 +870,10 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
             tp = 'tables/%s/anpm-0.parquet' % rid
             cols = [list(c) for c in zip(*anpm)]
             names = ANPM_COLS
-            write_parquet(con, tmpdir, os.path.join(out, tp), names, cols, ['VARCHAR'] * len(names))
+            write_parquet(con, tmpdir, os.path.join(out, tp), names + ['_total'], cols + [[False] * len(anpm)], ['VARCHAR'] * len(names) + ['BOOLEAN'])
             tabs.append(dict(table_id='%s/anpm/0' % rid, sheet_index=0, sheet_name='anpm', table_index=0, header_first=None,
                              header_last=None, data_rows=len(anpm), columns=len(names), confidence=1.0, issues=[], reasons=[],
-                             notes='', parquet_path=tp, cols=[dict(position=i + 1, source_text=n, name=n, type='VARCHAR',
+                             notes='', parquet_path=tp, total_rows=0, cols=[dict(position=i + 1, source_text=n, name=n, type='VARCHAR',
                                                                   empty_share=sum(1 for v in c if empty(v)) / len(c))
                                                               for i, (n, c) in enumerate(zip(names, cols))]))
             rec['status'] = 'ok'
@@ -798,13 +886,13 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
                     t['issues'] = sorted(set(t['issues']) | {'ambiguous_number'})
                 types = [x[0] for x in tc]
                 tp = 'tables/%s/%d-%d.parquet' % (rid, si, ti)
-                write_parquet(con, tmpdir, os.path.join(out, tp), t['names'], [x[2] for x in tc], types)
+                write_parquet(con, tmpdir, os.path.join(out, tp), t['names'] + ['_total'], [x[2] for x in tc] + [t['total']], types + ['BOOLEAN'])
                 log.debug('  table %d-%d: header rows %s-%s, %d rows x %d cols, confidence %.2f, issues=%s reasons=%s',
                           si, ti, t['header_first'], t['header_last'], t['nrows'], t['ncols'], t['confidence'], t['issues'], t['reasons'])
                 tabs.append(dict(table_id='%s/%d/%d' % (rid, si, ti), sheet_index=si, sheet_name=sname, table_index=ti,
                                  header_first=t['header_first'], header_last=t['header_last'], data_rows=t['nrows'],
                                  columns=t['ncols'], confidence=t['confidence'], issues=t['issues'], reasons=t['reasons'],
-                                 notes=t['notes'], parquet_path=tp,
+                                 notes=t['notes'], parquet_path=tp, total_rows=sum(t['total']),
                                  cols=[dict(position=i + 1, source_text=t['sources'][i], name=t['names'][i], type=types[i],
                                             empty_share=round(sum(1 for v in c if empty(v)) / max(1, len(c)), 4),
                                             notes=t['codes'][i], format=tc[i][1])
@@ -840,9 +928,9 @@ def store(con, rec, tabs, dp):
                  rec['bytes'], rec['sha256'], rec['status'], rec['error'], PARSER_VERSION,
                  dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')])
     for t in tabs:
-        con.execute('insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        con.execute('insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     [t['table_id'], rid, t['sheet_index'], t['sheet_name'], t['table_index'], t['header_first'], t['header_last'],
-                     t['data_rows'], t['columns'], t['confidence'], t['issues'], t['reasons'], t['notes'], t['parquet_path']])
+                     t['data_rows'], t['columns'], t['confidence'], t['issues'], t['reasons'], t['notes'], t['parquet_path'], t['total_rows']])
         con.executemany('insert into columns values (?,?,?,?,?,?,?,?)',
                         [[t['table_id'], c['position'], c['source_text'], c['name'], c['type'], c['empty_share'], c.get('notes', ''), c.get('format', '')]
                          for c in t['cols']])
