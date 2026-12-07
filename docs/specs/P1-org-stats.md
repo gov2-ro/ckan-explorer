@@ -15,6 +15,7 @@ For each portal, compute publishing activity per organization and per dataset fr
 
 | Term | Definition |
 |---|---|
+| DataStore resource | A resource with `datastore_active` true. The CKAN DataStore API serves its rows (`datastore_search`). Column `datastore` counts them. Added 2026-12-07. |
 | Dataset | One line of `datasets.jsonl`. If an `id` occurs again, keep the first line and count the duplicate in `summary.json`. |
 | Organization | `organization.name` of the package. Display name: `organization.title`. |
 | No organization | A package with an empty `organization`. Group it as `org_name = _none`, `org_title = (no organization)`. |
@@ -35,7 +36,7 @@ The script writes to `data/<host>/stats/` and overwrites the files each run. CSV
 
 ### `orgs.csv` — one row per organization
 
-`org_name, org_title, datasets, resources, uploads, updates, first_upload, last_upload, uploads_12m, uploads_60m, datasets_12m, active_months`
+`org_name, org_title, datasets, resources, uploads, updates, first_upload, last_upload, uploads_12m, uploads_60m, datasets_12m, active_months, datastore`
 
 - `first_upload`, `last_upload`: `YYYY-MM-DD`, empty if there are no uploads.
 - `datasets_12m`: datasets with at least 1 upload in the last 12 months.
@@ -51,14 +52,14 @@ The script writes to `data/<host>/stats/` and overwrites the files each run. CSV
 
 ### `datasets.csv` — one row per dataset
 
-`id, name, title, org_name, resources, uploads, updates, first_upload, last_upload, timespan_days, active_months, metadata_created, metadata_modified`
+`id, name, title, org_name, resources, uploads, updates, first_upload, last_upload, timespan_days, active_months, metadata_created, metadata_modified, datastore`
 
 - Sort: `id`.
 
 ### `summary.json`
 
 - `portal` (the directory name), `source` (path, size in bytes, modification time), `as_of`.
-- Counts: `datasets`, `duplicate_ids`, `resources`, `orgs` (without `_none`), `no_org_datasets`, `uploads`, `updates`.
+- Counts: `datasets`, `duplicate_ids`, `resources`, `datastore_resources`, `orgs` (without `_none`), `no_org_datasets`, `uploads`, `updates`.
 - Date checks: `resources_no_created`, `resources_invalid_created`, `resources_no_last_modified`, `last_modified_after_created_1d`, `last_modified_before_created_1d`, `created_min`, `created_max`.
 - `invariants`: the result of each check below.
 
@@ -70,6 +71,7 @@ The script checks these and exits with an error if one fails:
 2. Sum of `orgs.resources` = `resources` in the summary.
 3. Sum of `org-monthly.uploads` = sum of `orgs.uploads` = resources with a valid `created`.
 4. For each organization: `uploads_12m` ≤ `uploads_60m` ≤ `uploads`.
+5. Sum of `orgs.datastore` = `datastore_resources` in the summary.
 
 ## Interface
 

@@ -15,7 +15,10 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 - [x] **P5 — Choose portals to add.** Rule (user): Romania + EU national portals. List: `docs/reference/portals-selected.csv` (12 portals: 3 current, 1 RO, 8 EU national).
 - [ ] **P6 — Fetch the active new portals** (ingest work) and run P1 and P2 on them: data.primariatm.ro, podatki.gov.si, avoindata.fi, data.gov.lv. (portal.opendata.dk is done.)
 - [x] **P7 — Dataset browser.** `browse.py` (a module used by `report.py`) adds a "Datasets" section to `site/<host>.html` and writes `site/<host>-datasets.js` (gitignored). Spec: `docs/specs/P7-dataset-browser.md`. Done 2026-10-27. The fields UI is built but hidden until `fields.jsonl` exists. Tests: `tests/test_browse.py`.
-- [ ] **P8 — Fetch resource fields.** `fetch-fields.py`: `datastore_search?limit=0` per `datastore_active` resource. Spec: `docs/specs/P8-fetch-fields.md`. Prior art checked: none found for a whole portal.
+- [x] **API share per organization.** `org-stats.py` counts `datastore_active` resources (`datastore` column, `datastore_resources` in the summary). `report.py` shows a tile, an "API %" heatmap column and an index column. Done 2026-12-07.
+- [ ] **P8 — Fetch resource fields.** `fetch-fields.py`: batched `datastore_search_sql` (names, row count, 3 sample rows); `datastore_search` per resource as the fallback. Spec: `docs/specs/P8-fetch-fields.md` (revised 2026-12-07). Brief: `docs/briefs/P8-fetch-fields.md`.
+- [ ] P8 follow-up: show the `sample` rows in the P7 fields UI, so that a reader sees when DataPusher took a title row as the header.
+- [ ] Waits for owner: **P10 — Headers of files outside the DataStore** (data.gov.ro: about 15,000 tabular files, 77%). CSV: HTTP Range for the first 64 KB, 1,942 requests, small download. XLS/XLSX: the full file is necessary; 12,948 files, at least 11.5 GB (size unknown for 3,228). Decide: CSV only, all, or not.
 - [ ] **P9a — Filtered fetch.** `fetch-datasets.py` accepts `--q` and `--fq` (passed to `package_search`), so that the user can fetch one search or one organization.
 - [~] **P9b — Download resource files.** `tools/download-resources.py` (a first version takes a saved `package_search` JSON; the size preview and `HEAD` fallback are not done). A script reads `datasets.jsonl` and saves each resource file into one folder per dataset. It prints the total known size first (from the `size` field; HEAD request when `size` is missing). First use case: data.gov.ro, `q=seap e-licitatie achizitii publice`, organization `agentia-pentru-agenda-digitala-a-romaniei`.
 - [ ] Later: activate the large portals (ckan.govdata.de, data.gov.gr, data.gov.ie, data.overheid.nl, data.humdata.org) when development is stable. Check the URLs in `docs/reference/ckan-instances.csv` (API works, dataset count, CKAN version); choose portals to add.
@@ -38,6 +41,7 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 
 - [x] P7 round 2 (user, 2026-10-27): one filtered list with the most-active columns, organization links, portal links secondary, RSS of recent updates.
 - [x] P7 round 3 (user, 2026-10-27): total file size and file-type shares, global and per organization (the panel follows the filters); heatmap size column; hide the no-organization tile at 0; hide the uploads tile and column when uploads equal resources.
+- [ ] data.gov.ro DataPusher coverage dropped in 2026: 132 of 1,706 new CSV/XLS/XLSX resources are in the DataStore (8%), against 34-38% in 2021-2025. Check whether DataPusher still runs, or rejects new files.
 - [ ] P7: resource sizes are missing for many files (data.gov.ro 57%, africaopendata.org 95%). Totals are lower bounds. Study whether `size` is empty or `0`, and whether a HEAD request is worth it.
 - [ ] P7: check the "Datasets" section of `site/*.html` in a real browser (360 px, dark theme, large lists). Only a syntax check and a stub-DOM run were done; the browser extension was not connected.
 - [ ] P7: the `*-datasets.js` data files are large (data.gov.ro 6.6 MB, africaopendata.org 5.0 MB; HDX was 38 MB). They are gitignored. A later publish step (GitHub Pages) must build them.
@@ -52,6 +56,8 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 - [ ] P4: examine the 1 `no_search` portal, and the `ok` portals with no `ckan_version`.
 
 ## Verified limits
+
+- [-] One SQL query for all DataStore headers (`information_schema.columns`, `pg_attribute`) on data.gov.ro. Reason: `datastore_search_sql` answers "Not authorized to access system tables" (2026-12-07). The batched query of P8 is the workaround.
 
 - [-] data.gov.md CKAN API. Reason: `/ckan/api/3/action/status_show` and `/api/3/action/status_show` both return HTTP 404 (curl, 2026-10-27, also in the P4 probe). The portal does not expose the CKAN API now.
 

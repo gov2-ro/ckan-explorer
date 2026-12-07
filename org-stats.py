@@ -12,6 +12,7 @@ Reads <dir>/datasets.jsonl line by line. Writes (overwriting) to <dir>/stats/:
 Main metric: uploads = resources with a valid `created` date (period = month of
 `created`). Secondary: updates = resources whose `last_modified` is more than
 1 day after `created` (period = month of `last_modified`).
+Also: datastore = resources with `datastore_active` (rows queryable by API).
 The as-of date is the latest metadata_modified in the file (not the clock).
 Spec: docs/specs/P1-org-stats.md. Standard library only.
 """
@@ -33,11 +34,11 @@ ONE_DAY = timedelta(days=1)
 
 ORG_COLS = ["org_name", "org_title", "datasets", "resources", "uploads", "updates",
             "first_upload", "last_upload", "uploads_12m", "uploads_60m",
-            "datasets_12m", "active_months"]
+            "datasets_12m", "active_months", "datastore"]
 MONTHLY_COLS = ["org_name", "month", "uploads", "updates", "datasets"]
 DATASET_COLS = ["id", "name", "title", "org_name", "resources", "uploads", "updates",
                 "first_upload", "last_upload", "timespan_days", "active_months",
-                "metadata_created", "metadata_modified"]
+                "metadata_created", "metadata_modified", "datastore"]
 
 
 def parse_date(value):
@@ -86,11 +87,14 @@ def read_datasets(path):
                   "org_name": org_name, "org_title": org_title,
                   "metadata_created": pkg.get("metadata_created") or "",
                   "metadata_modified": pkg.get("metadata_modified") or "",
-                  "resources": 0, "up": Counter(), "upd": Counter(),
+                  "resources": 0, "datastore": 0, "up": Counter(), "upd": Counter(),
                   "first": None, "last": None}
             for r in pkg.get("resources") or []:
                 ds["resources"] += 1
                 c["resources"] += 1
+                if r.get("datastore_active"):
+                    ds["datastore"] += 1
+                    c["datastore_resources"] += 1
                 cr = parse_date(r.get("created"))
                 lm = parse_date(r.get("last_modified"))
                 if cr is None:
@@ -137,9 +141,10 @@ def compute(datasets, as_of):
         o = orgs.setdefault(ds["org_name"], {
             "title": ds["org_title"], "datasets": 0, "resources": 0, "uploads": 0,
             "updates": 0, "first": None, "last": None, "u12": 0, "u60": 0,
-            "d12": 0, "months": set()})
+            "d12": 0, "months": set(), "datastore": 0})
         o["datasets"] += 1
         o["resources"] += ds["resources"]
+        o["datastore"] += ds["datastore"]
         o["uploads"] += n_up
         o["updates"] += n_upd
         if ds["first"] and (o["first"] is None or ds["first"] < o["first"]):
@@ -163,9 +168,10 @@ def compute(datasets, as_of):
         span = (ds["last"].date() - ds["first"].date()).days if ds["first"] else ""
         ds_rows.append([ds["id"], ds["name"], ds["title"], ds["org_name"], ds["resources"],
                         n_up, n_upd, d(ds["first"]), d(ds["last"]), span, len(up),
-                        ds["metadata_created"], ds["metadata_modified"]])
+                        ds["metadata_created"], ds["metadata_modified"], ds["datastore"]])
     org_rows = [[k, o["title"], o["datasets"], o["resources"], o["uploads"], o["updates"],
-                 d(o["first"]), d(o["last"]), o["u12"], o["u60"], o["d12"], len(o["months"])]
+                 d(o["first"]), d(o["last"]), o["u12"], o["u60"], o["d12"], len(o["months"]),
+                 o["datastore"]]
                 for k, o in orgs.items()]
     org_rows.sort(key=lambda r: (-r[4], r[0]))
     mon_rows = [[k[0], month_label(k[1]), v[0], v[1], v[2]] for k, v in monthly.items()]
@@ -181,6 +187,8 @@ def check_invariants(org_rows, mon_rows, counts, n_datasets):
         "monthly_uploads_equals_orgs_uploads_equals_valid_created":
             sum(r[2] for r in mon_rows) == sum(r[4] for r in org_rows) == counts["uploads"],
         "per_org_12m_le_60m_le_all": all(r[8] <= r[9] <= r[4] for r in org_rows),
+        "orgs_datastore_sum_equals_datastore_resources":
+            sum(r[12] for r in org_rows) == counts["datastore_resources"],
     }
     return inv
 
@@ -213,6 +221,7 @@ def process(portal_dir, as_of_override=None):
         "datasets": len(datasets),
         "duplicate_ids": c["duplicate_ids"],
         "resources": c["resources"],
+        "datastore_resources": c["datastore_resources"],
         "uploads": c["uploads"],
         "updates": c["last_modified_after_created_1d"],
         "orgs": sum(1 for r in org_rows if r[0] != NO_ORG_NAME),

@@ -1,5 +1,25 @@
 # Activity
 
+## 2026-12-07 — DataStore API share; P8 method revised (user questions)
+
+**Done**
+- Checked data.gov.ro: CKAN 2.8.3 with the `datastore` and `datapusher` extensions. `datastore_search` and `datastore_search_sql` return rows. `_table_metadata` lists 5,776 tables.
+- Added the API share: `org-stats.py` writes a `datastore` column in `orgs.csv` and `datasets.csv`, and `datastore_resources` in `summary.json`, with an invariant. `report.py` shows a tile, an "API %" heatmap column (tooltip: x of y resources) and an index column. 47 tests pass.
+- Measured share of resources in the DataStore: data.gov.ro 11.3% (4,500 of 39,804; 873 datasets), africaopendata.org 8.5%, portal.opendata.dk 21.5%. data.gov.ro: 55 organizations have 0. MDRAP has the most tables (2,308 of 6,822, 33.8%).
+- Revised the P8 spec and wrote the Sonnet brief `docs/briefs/P8-fetch-fields.md`.
+
+**Hard**
+- The data.gov.ro firewall returns an HTML page for a `datastore_search_sql` GET with quotes in the SQL. A POST with a JSON body works.
+- System tables are blocked, so one query for all headers is not possible. A `UNION ALL` of sub-queries (count, first row as JSON) returned 5 tables in one request. With 50 tables per request, the whole portal needs about 90 requests instead of 4,500.
+- DataPusher header quality is poor for Excel: float year headers (`2008.0`), footnotes in names (`2013 *)`), blank rows stored as records, first sheet only. Seen on samples; not counted.
+- Coverage by year of resource `created` (CSV/XLS/XLSX only): 34-38% in 2021-2025, 8% in 2026 (132 of 1,706). Cause not checked.
+
+**Decided**
+- The share counts all resources, not only tabular ones. Rationale: it is the share a user can query by API. Cost: a portal with many PDF files looks worse than its tabular share (data.gov.ro: 11.3% of all, about 23% of CSV/XLS/XLSX).
+- P8 uses the batched SQL query and keeps `datastore_search` as the fallback. Cost: method A gives no column types (DataPusher types are only text, numeric and timestamp), and a missing table fails its whole batch (the script bisects).
+- P8 stores 3 sample rows, because DataPusher often takes a title row as the header.
+- Headers of files outside the DataStore (P10) wait for the owner: thousands of requests and more than 11 GB.
+
 ## 2026-11-03 — Download of the data.gov.ro SEAP files (user request)
 
 **Done**

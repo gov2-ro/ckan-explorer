@@ -38,6 +38,12 @@ class OrgStatsTest(unittest.TestCase):
         self.assertEqual(self.summary["no_org_datasets"], 1)
         self.assertEqual(self.summary["orgs"], 2)  # _none not counted
 
+    def test_datastore_counted_per_org_and_dataset(self):
+        # a: 2 resources in the DataStore; b: 1 (a resource with no `created` still counts).
+        self.assertEqual(self.orgs["org-one"]["datastore"], "2")
+        self.assertEqual(self.datasets["b"]["datastore"], "1")
+        self.assertEqual(self.summary["datastore_resources"], 3)
+
     def test_upload_requires_valid_created(self):
         b = self.datasets["b"]
         self.assertEqual(b["resources"], "4")

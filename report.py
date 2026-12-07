@@ -149,6 +149,8 @@ def build_data(host, portal, browse_data=None):
                 "lu": o["last_upload"], "m": cells[n]}
         if browse_data is not None:
             item["s"] = browse_data["org_size"].get(o["org_name"], 0)
+        if "datastore" in o:  # stats from before v0.14 have no datastore column
+            item["a"], item["r"] = to_int(o["datastore"]), to_int(o["resources"])
         org_out.append(item)
     remap = {i: n for n, i in enumerate(chosen)}
     org_titles = {o["org_name"]: o["org_title"] for o in orgs}
@@ -158,6 +160,7 @@ def build_data(host, portal, browse_data=None):
         "asof": as_of,
         "views": {v: {"cols": cols[v], "rows": [remap[i] for i in rows[v]]} for v in cols},
         "orgs": org_out,
+        "ds": "datastore_resources" in s,
     }
     if browse_data is not None:  # the dataset list of the browser replaces the top tables
         out["browse"] = True
@@ -255,6 +258,7 @@ function heat(){
   var t=el('table','heat'+(st.view==='all'?' years':''));
   var h=el('tr');h.appendChild(el('th',null,'Organization'));
   h.appendChild(el('th','n','Uploads'));h.appendChild(el('th','n','Datasets'));if(D.browse)h.appendChild(el('th','n','Size'));
+  if(D.ds){var ah=el('th','n','API %');ah.title='Share of resources whose rows the CKAN DataStore API serves';h.appendChild(ah)}
   cols.forEach(function(c){h.appendChild(el('th','c'+(st.view==='all'?'':' v'),c))});
   var th=el('thead');th.appendChild(h);t.appendChild(th);
   var tb=el('tbody');
@@ -266,6 +270,7 @@ function heat(){
     else if(o.n==='_none')td.textContent=o.t;
     else td.appendChild(link(o.t,D.base+'/organization/'+encodeURIComponent(o.n)));
     tr.appendChild(td);tr.appendChild(el('td','n',fmt(r.tot)));tr.appendChild(el('td','n',fmt(o.d)));if(D.browse)tr.appendChild(el('td','n',o.s?size(o.s):''));
+    if(D.ds){var ac=el('td','n',o.r?Math.round(100*o.a/o.r)+'%':'');ac.title=fmt(o.a)+' of '+fmt(o.r)+' resources in the DataStore API';tr.appendChild(ac)}
     cols.forEach(function(c){
       var v=r.m[c],u=v?v[0]:0,cell=el('td','c l'+level(u,max));
       if(v)cell.setAttribute('title',o.t+' | '+c+' | uploads: '+v[0]+' | updates: '+v[1]+' | datasets'+(st.view==='all'?' (sum of months)':'')+': '+v[2]);
@@ -312,6 +317,10 @@ def fmt_int(n):
     return "{:,}".format(int(n))
 
 
+def pct(part, whole):
+    return "%.1f%%" % (100.0 * part / whole) if whole else "-"
+
+
 TOP_HTML = (
     "<h2>Most active datasets</h2>\n"
     "<div class=\"bar\"><div id=\"tbtn\" class=\"grp\"></div></div>\n"
@@ -329,6 +338,9 @@ def portal_page(host, portal, browse_data=None):
     if s["no_org_datasets"]:
         counts.append(("Datasets with no organization", s["no_org_datasets"]))
     cnt = "".join("<div><b>%s</b><span>%s</span></div>" % (fmt_int(v), esc(k)) for k, v in counts)
+    if "datastore_resources" in s:
+        cnt += ("<div><b>%s</b><span>Resources with rows in the DataStore API (%s of resources)</span></div>"
+                % (fmt_int(s["datastore_resources"]), pct(s["datastore_resources"], s["resources"])))
     if browse_data is not None:
         t = browse_data["totals"]
         known = (100.0 * t["sized"] / t["files"]) if t["files"] else 0.0
@@ -379,6 +391,7 @@ def index_row(host, portal):
         "uploads_12m": sum(to_int(o["uploads_12m"]) for o in portal["orgs"]),
         "orgs_12m": sum(1 for o in real if to_int(o["uploads_12m"]) > 0),
         "top10": (100.0 * top10 / total) if total else 0.0,
+        "api": pct(s["datastore_resources"], s["resources"]) if "datastore_resources" in s else "-",
     }
 
 
@@ -387,15 +400,17 @@ def index_page(portals):
                   key=lambda r: (-r["datasets"], r["host"]))
     esc = html.escape
     head = ["Portal", "As of", "Datasets", "Uploads", "Organizations", "Uploads, last 12 months",
-            "Organizations with upload, last 12 months", "Top 10 organizations, share of uploads"]
+            "Organizations with upload, last 12 months", "Top 10 organizations, share of uploads",
+            "Resources in the DataStore API"]
     th = "".join("<th%s>%s</th>" % ("" if i < 2 else " class=\"n\"", esc(h)) for i, h in enumerate(head))
     tr = ""
     for r in rows:
         tr += ("<tr><td><a href=\"%s.html\">%s</a></td><td>%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td>"
-               "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%.1f%%</td></tr>\n"
+               "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%.1f%%</td>"
+               "<td class=\"n\">%s</td></tr>\n"
                % (esc(r["host"], quote=True), esc(r["host"]), esc(r["as_of"]), fmt_int(r["datasets"]),
                   fmt_int(r["uploads"]), fmt_int(r["orgs"]), fmt_int(r["uploads_12m"]),
-                  fmt_int(r["orgs_12m"]), r["top10"]))
+                  fmt_int(r["orgs_12m"]), r["top10"], r["api"]))
     notes = "".join("<p class=\"note\">%s</p>\n" % esc(h + ": " + PORTAL_NOTES[h])
                     for h in sorted(portals) if h in PORTAL_NOTES)
     body = ("<h1>CKAN portals: who publishes, and when</h1>\n"
