@@ -1,5 +1,56 @@
 # Activity
 
+## 2026-12-08 — Opus review of P12b2; silent CSV row loss measured
+
+**Done**
+- Accepted P12b2 (v0.33.0). API tests: 40 pass. The question set has 60 questions now: v1 (q01-q40) and v2 (q41-q60).
+- Measured the CSV row loss that P12b2 found (script `scratchpad/q-csvloss.py`): 5 of 636 wave-1 text files lose rows, 1,093 of 384,638 rows (0.28%), with no issue. `read_csv_rows` calls DuckDB with `ignore_errors=True`, which drops the rows that it cannot parse. DuckDB never gives more rows than Python `csv`. Worst case: 575f4b92 (parc-auto-2012.csv), 1,021 rows. The other 4 are pipe-delimited files that lose 8-28 rows each.
+- Sent the fix to P12a3 (parser v5): fall back to the Python `csv` rows when DuckDB reads fewer rows, with the issue `csv_rows_recovered`.
+
+**Hard**
+- **My q22 diagnosis was wrong.** I wrote "two files with the same period; the sum counts rows twice". P12b2 summed the file and the currency separately. The answer 1,926,950,093 = 1,919,998,593 RON + 6,951,500 EUR, from a `contains` filter on the procedure type. The key (1,917,158,107) uses the exact type and RON only. The second file of the quarter has separate rows and adds nothing to this sum. The real gap is a sum over mixed currencies; `query` now warns about it.
+
+**Decided**
+- **One file for each period only for overlapping files (cause b).** P12b2 measured 610 groups of files with the same period: 18 groups of tables of one file, 144 groups of overlapping files, and 448 groups of files with separate rows. A default that keeps only one file for each period would drop data in 448 groups.
+- **Question set v2 is only partly blind.** 7 of its 20 questions come from the dataset titles; 13 replace drafts that had no data and come from the tier-A list. The next run reports v1 and v2 apart.
+
+## 2026-12-08 — P12b2: MCP fixes, question set v2 (Sonnet)
+
+**Done**
+- `tools/mcp-call.py --list` prints the server instructions first, then the tools.
+- `api.py`:
+  - `find_data` cards have `context` (title rows, file name, resource description; 300 characters), `subtitle` and, for cards with one title, `same_title_as`. The subtitle names the sheet, title rows, file name or columns that the other cards lack. Example: the four "Şomajul înregistrat" series of ANOFM get "file: Număr şomeri pe medii de rezidenţă; columns: ..." and so on.
+  - `find_data` also searches file names, resource descriptions and dataset descriptions (a title match still ranks first). It returns `match` (`good`, `weak`, `none`) and, for `weak` and `none`, `match_note` in the answer language. Example: "zzzzqq" gives `none` and "Datele pot lipsi de pe data.gov.ro".
+  - `describe` has `context`, and for each column `unit`, `unit_source` and `unit_note`. A unit comes from the header, else (numeric columns only) from the title rows or the dataset description (`unit_source` says which). Else the unit is null with "unitatea nu este dată în sursă" / "the source gives no unit". Example: `suma_lei` gives `lei` (header).
+  - `describe` of a series with files of one period has `duplicate_period_groups` (counts by cause and examples). `query` has `members`: `default` keeps the newest file where files of one period overlap, `all` keeps every file. The answer has `members`, `files_left_out` and a caveat. Example: series `441ad684f0` (emissions inventory): 8,832 rows by default, 13,056 with `all`; 33 files left out.
+  - `query` warns when a sum has no filter or group on a currency column (`moneda`, `valuta`, `currency`).
+  - Refusal reasons and hints follow `lang` (a pair, English and Romanian, in each `Refusal`). A reason from DuckDB (code `sql_error`) stays in English.
+  - The server instructions have 1,175 characters (934 before).
+- Tests: API 40 (33 before, 7 new: `test_mcp_same_title_cards_have_subtitles`, `test_mcp_query_one_file_per_period`, `test_mcp_find_data_matches_file_name`, `test_mcp_find_data_no_match_signal`, `test_mcp_describe_unit_and_context`, `test_mcp_query_warns_about_mixed_currencies`, `test_mcp_refusal_hint_follows_lang`); all pass.
+- Question set v2: `eval/questions.json` has 60 questions (`"set": "v1"` for q01-q40, `"set": "v2"` for q41-q60). `tools/grade-eval.py` prints one table for each set and one for all (and `--set`). `eval/check-in-file.py` checks 10 more questions in the raw files (36 in all, 0 differ).
+- I ran no question through an assistant.
+
+**Measured** (v4, API on port 8011, Mac; wall time of `tools/mcp-call.py` with about 0.38 s of client start in each value)
+- Duplicate periods: 610 groups of files with one period in 185 series. By cause: (a) tables of one file 18 groups; (b) several files with overlapping rows (at least half of the rows of the smaller file in both) 144 groups, 150 files left out by default, in 68 series; (c) several files with separate rows 448 groups (1,562 files), in 122 series. An offline pass with raw row hashes gave 147 (b), and 98 groups in the range 5-50% overlap: they stay in (c).
+- Timings: `find_data` 0.39-0.57 s; `describe` of a series 0.39-1.68 s; `describe` of the largest series (`c773d4c71d`, 408 files, 2.4 M rows) 2.56 s the first time, 0.61 s again; `query` with `group_by` on it 0.45 s. P12b gave 1.3 s for `describe` of that series. The first version of the overlap check (one hash per file) took 24 s on a cold file cache; one pass over the series view takes about 2 s.
+- API startup: 35-39 s at three starts, 248 s at the last one (the NAS was busy).
+
+**Hard**
+- The q22 miss of the first run was not a double count. The agent's 1,926,950,093 equals 1,919,998,593 RON + 6,951,500 EUR (a `contains` filter and no filter on the currency). The key (1,917,158,107, exact "Licitatie deschisa", RON) is right; q15 is right too. The series `c36a527029` has a second file in the quarter (266 rows, invitations to a dynamic purchasing system, only "Licitatie restransa"): separate rows, so cause (c). Notes are in the `note` of q15 and q22. I assumed the Opus note ("counts rows twice") until I summed by file and by currency.
+- Cause (c) is the majority (448 of 610). A default of "one file for each period" for every cause would drop data. The default applies to cause (b) only.
+- A row overlap by whole-row hash finds a file that repeats another. It does not find a revised file (same rows, changed values): the emissions inventory of 1990 has 3 files, one is left out and one is kept. The count by default is still a little high there.
+- The parser loses rows without a flag: `parc-auto-2012.csv` has 184,584 data rows; v4 has 183,563 (backlog). I dropped the question that I had planned on this file.
+- `find_data` `match` is coarse: one query word in a column name is enough for `good`.
+
+**Decided**
+- **Question set v2.** I wrote a draft of 20 questions from dataset titles and organization names only, before I read `eval/questions.json`, the run, or the tier lists (draft in the scratchpad: `v2-draft.txt`). Then I checked each one against the data. 7 draft questions stayed, some with a changed year or scope (q42, q46, q51, q52, q55, q57, q59); 13 were dropped because the data was not in v4 (marriages, elections, bovine, hospital budget, POR payments, INA, ANCPI, CNAS), already used in v1 (ANOFM, GDP), or answerable after all (COVID deaths exist in "Transparenta COVID-19"). I replaced them with 13 questions from the tier-A list, so v2 is not blind to the data for those 13: the author chose answerable tables, as in v1. The questions are not all independent of my view of tier A.
+  - 10 answerable (tier A; 10 checked in the raw file): Arhivele Naționale, ANITP, ANPIS, Ministerul Justiției (2), Poliția de Frontieră, sector 6, INP, CJ Cluj, ISC.
+  - 10 with no safe answer: not on the portal (q52, q59), a missing column (q53 price, q58 age), tier B or C tables (q54, q55, q56, q57), data that v4 does not parse or does not cover (q51, q60). q51 and q60 depend on the parse coverage: a v5 run can change them.
+- **Default for cause (b) only:** the newest dataset (by `metadata_modified`, then more rows, then the last id) is kept. Cost: a file that is newer but incomplete wins.
+- **Overlap threshold 50%** of the smaller file's rows, computed in one pass over the series view (a series of more than 500,000 rows is sampled, 1 row in 8). Cost: partial overlaps (5-50%) stay in (c) and are counted twice.
+- **Units from title rows and dataset descriptions are flagged** (`unit_source`) and apply to numeric columns only. Cost of no flag: a count column would get "lei" from a title row.
+- **Hints in two languages** by a pair in each `Refusal`, not by a translation table. Cost: 20 raise sites changed.
+
 ## 2026-12-08 — First blind question run of the MCP tools; Opus review of P12b
 
 **Done**

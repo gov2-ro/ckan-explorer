@@ -11,6 +11,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RID, RID2 = '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'
 TID = RID + '/0/0'
+RID7, RID8 = '77777777-7777-7777-7777-777777777777', '88888888-8888-8888-8888-888888888888'
 VIEW = 't_11111111_1111_1111_1111_111111111111_s0_t0'
 SCHEMA = """
 create table resources(resource_id varchar primary key, package_id varchar, organization varchar, declared_format varchar,
@@ -234,6 +235,35 @@ class ApiTests(unittest.TestCase):
 SK = 'a1b2c3d4e5'
 
 
+def add_p12b2(parsed, d, con_en):
+    """P12b2 fixture. A third file of the series (same period 2024-01 as the first, same rows, newer dataset) and two tables with one title."""
+    RID5 = '55555555-5555-5555-5555-555555555555'
+    con = duckdb.connect(os.path.join(parsed, 'catalog.duckdb'))
+    for rid, pkg, sheet, note in ((RID5, 'p5', 'S', ''), (RID7, 'p7', 'Iulie', 'Valori in lei'), (RID8, 'p8', 'August', '')):
+        os.makedirs(os.path.join(parsed, 'tables', rid))
+        con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [rid, pkg, 'org-s', 'XLS', 'xls', 10, 'z', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
+        con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [rid + '/0/0', rid, 0, sheet, 0, 0, 0, 2, 3, 0.9, [], [], note, 'tables/%s/0-0.parquet' % rid])
+    con.execute("copy (select * from (values ('Alfa', 100, 1.5, false), ('Beta', 200, 2.5, true), ('Eps', 500, 9.0, false)) v(firma, cui, valoare, _total)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID5, '0-0.parquet'))
+    con.execute("copy (select * from (values ('Cluj', 5, 'RON'), ('Iasi', 6, 'EUR')) v(judet, suma, moneda)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID7, '0-0.parquet'))
+    con.execute("copy (select * from (values ('Iasi', 7, 3)) v(judet, suma, paturi)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID8, '0-0.parquet'))
+    for rid, cols in ((RID5, [('Firma', 'firma', 'VARCHAR'), ('CUI', 'cui', 'BIGINT'), ('Valoare', 'valoare', 'DOUBLE')]),
+                      (RID7, [('Judet', 'judet', 'VARCHAR'), ('Suma', 'suma', 'BIGINT'), ('Moneda', 'moneda', 'VARCHAR')]), (RID8, [('Judet', 'judet', 'VARCHAR'), ('Suma %', 'suma', 'BIGINT'), ('Paturi', 'paturi', 'BIGINT')])):
+        for i, (sx, n, t) in enumerate(cols, 1):
+            con.execute('insert into columns values (?,?,?,?,?,?)', [rid + '/0/0', i, sx, n, t, 0.0])
+    con.close()
+    with open(os.path.join(d, 'datasets.jsonl'), 'a') as fh:
+        for pid, rid, title, mod, rname in (('p5', RID5, 'Plati p5', '2026-06-01', 'f5.xls'), ('p7', RID7, 'Raport lunar', '2026-01-01', 'iulie.xlsx'), ('p8', RID8, 'Raport lunar', '2026-01-01', 'PATURI IN SPITALE.xlsx')):
+            fh.write(json.dumps({'id': pid, 'name': 'd-' + pid, 'title': title, 'license_title': 'OGL-ROU-1.0', 'notes': '', 'metadata_modified': mod,
+                                 'organization': {'name': 'org-s', 'title': 'ORG-S'},
+                                 'resources': [{'id': rid, 'name': rname, 'url': 'https://data.gov.ro/dataset/%s/resource/%s/download/%s' % (pid, rid, rname), 'format': 'XLS'}]}) + '\n')
+    for rid in (RID5, RID7, RID8):
+        con_en.execute('insert into table_class values (?,?,?,?,?,?)', [rid + '/0/0', 'data', 'A', ['x'], None, 'ro'])
+    con_en.execute("update series set members = 3, dup_periods = 2 where series_id = ?", [SK])
+    con_en.execute("insert into series_members values (?,?,'2024-01','resource_name',[],true,NULL,'h3')", [SK, RID5 + '/0/0'])
+    for c, b in (('denumire', 'firma'), ('cui', 'cui'), ('valoare', 'valoare'), ('nota', None)):
+        con_en.execute('insert into series_columns values (?,?,?,?,1.0)', [SK, c, RID5 + '/0/0', b])
+
+
 def make_enrich(parsed, mode=None):
     """Two members of one series: the second one types `cui` as text, renames `firma` to `denumire` and has the extra column `nota`."""
     d = os.path.dirname(parsed)
@@ -276,6 +306,8 @@ def make_enrich(parsed, mode=None):
       os.makedirs(os.path.join(parsed, 'series'))
       en.execute("copy (select * from (values ('2024-01', 'resource_name', 'x/0/0', 'Mat', 1, 1.0, 'n', false)) v(period, period_source, table_id, denumire, cui, valoare, nota, _total)) to '%s' (format parquet)"
                  % os.path.join(parsed, 'series', 's_%s.parquet' % SK))
+    if mode == 'p12b2':
+        add_p12b2(parsed, d, con_en=en)
     en.close()
 
 
@@ -495,6 +527,76 @@ class McpToolTests(_Small):
         big = self.mod.fit({'rows': [['x' * 100] for _ in range(1000)], 'cards': [{'a': 'y' * 500}] * 100}, 20 * 1024)
         self.assertLessEqual(len(json.dumps(big)), 20 * 1024)
         self.assertEqual(self.tool('run_sql', sql='drop view x')['code'], 'sql_error')
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class McpFixesTests(_Small):
+    """P12b2: same-title cards, one file for each period, context and file-name search, match signal, units, hints in the answer language."""
+    MODE = 'p12b2'
+    H = McpToolTests.H
+    tool = McpToolTests.tool
+    T3 = McpToolTests.T3
+
+    def test_mcp_same_title_cards_have_subtitles(self):
+        cards = self.tool('find_data', query='raport lunar')['cards']
+        self.assertEqual(len(cards), 2)
+        subs = [c['subtitle'] for c in cards]
+        self.assertEqual(len(set(subs)), 2)                              # the subtitles differ
+        for c in cards:
+            self.assertEqual(c['same_title_as'], [o['id'] for o in cards if o is not c])
+        self.assertTrue(any('Iulie' in x or 'August' in x for x in subs))
+        self.assertTrue(any('PATURI IN SPITALE' in x for x in subs))      # the file name that the other card lacks
+        one = self.tool('find_data', query='firme')['cards'][0]
+        self.assertNotIn('same_title_as', one)
+
+    def test_mcp_query_one_file_per_period(self):
+        d = self.tool('describe', id=SK)
+        g = d['duplicate_period_groups']
+        self.assertEqual((g['overlap'], g['files_left_out_by_default']), (1, 1))
+        r = self.tool('query', id=SK, aggregates=[{'fn': 'count'}])
+        self.assertEqual((r['rows'], r['members'], r['files_left_out']), ([[4]], 'default', 1))       # the file of 2024-01 that is not the newest is out
+        self.assertTrue(any('members="all"' in c for c in r['caveats']))
+        r = self.tool('query', id=SK, aggregates=[{'fn': 'count'}], members='all')
+        self.assertEqual((r['rows'], r['files_left_out']), ([[5]], 0))
+        r = self.tool('query', id=SK, aggregates=[{'fn': 'count'}], period_from='2024-02')
+        self.assertEqual((r['rows'], r['files_left_out']), ([[2]], 0))                              # the range does not reach 2024-01
+        self.assertEqual(self.tool('query', id=SK, members='some')['code'], 'bad_argument')
+
+    def test_mcp_find_data_matches_file_name(self):
+        r = self.tool('find_data', query='paturi spitale')
+        self.assertEqual([c['title'] for c in r['cards']], ['Raport lunar'])
+        self.assertIn('PATURI IN SPITALE', r['cards'][0]['context'])
+
+    def test_mcp_find_data_no_match_signal(self):
+        self.assertEqual(self.tool('find_data', query='firme')['match'], 'good')
+        r = self.tool('find_data', query='zzzzqq')
+        self.assertEqual((r['match'], r['cards']), ('none', []))
+        self.assertIn('data.gov.ro', r['match_note'])
+        self.assertIn('may not be', self.tool('find_data', query='zzzzqq', lang='en')['match_note'])
+        w = self.tool('find_data', query='spitale')                      # the word is in a file name only: a weak match
+        self.assertEqual((w['match'], len(w['cards'])), ('weak', 1))
+
+    def test_mcp_describe_unit_and_context(self):
+        cols = {c['name']: c for c in self.tool('describe', id=RID7 + '/0/0')['columns']}
+        self.assertEqual((cols['suma']['unit'], cols['suma']['unit_source']), ('lei', 'title rows'))      # the title rows say "lei"
+        cols = {c['name']: c for c in self.tool('describe', id=RID8 + '/0/0')['columns']}
+        self.assertEqual((cols['suma']['unit'], cols['suma']['unit_source']), ('%', 'header'))
+        self.assertIsNone(cols['paturi']['unit'])
+        self.assertIn('unitatea nu este dată', cols['paturi']['unit_note'])
+        self.assertIn('no unit', [c for c in self.tool('describe', id=RID8 + '/0/0', lang='en')['columns'] if c['name'] == 'paturi'][0]['unit_note'])
+        self.assertIn('Valori in lei', self.tool('describe', id=RID7 + '/0/0')['context'])
+
+    def test_mcp_query_warns_about_mixed_currencies(self):
+        r = self.tool('query', id=RID7 + '/0/0', aggregates=[{'fn': 'sum', 'column': 'suma'}])
+        self.assertEqual(r['rows'], [[11]])
+        self.assertTrue(any('moneda' in c for c in r['caveats']))
+        r = self.tool('query', id=RID7 + '/0/0', filters=[{'column': 'moneda', 'op': 'eq', 'value': 'RON'}], aggregates=[{'fn': 'sum', 'column': 'suma'}])
+        self.assertFalse(any('moneda' in c for c in r['caveats']))
+
+    def test_mcp_refusal_hint_follows_lang(self):
+        self.assertIn('apelează', self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'cui'}])['hint'])
+        self.assertIn('call column_values', self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'cui'}], lang='en')['hint'])
+        self.assertIn('find_data', self.tool('describe', id='nope', lang='en')['hint'])
 
 
 @unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')

@@ -2,7 +2,7 @@
 
 Usage (needs the `mcp` package):
   python tools/mcp-call.py [--url URL] TOOL 'JSON_ARGS'
-  python tools/mcp-call.py [--url URL] --list           # tool names, descriptions and argument schemas
+  python tools/mcp-call.py [--url URL] --list           # server instructions, then tool names, descriptions and argument schemas
   python tools/mcp-call.py --instructions               # the server instructions
 The default URL is http://127.0.0.1:8011/mcp. Exit code 1 when the tool refuses or fails.
 """
@@ -20,6 +20,7 @@ async def run(url, tool, args, list_tools, instructions):
                 print(init.instructions)
                 return 0
             if list_tools:
+                print('SERVER INSTRUCTIONS\n' + (init.instructions or '') + '\n\nTOOLS')
                 tools = await session.list_tools()
                 print(json.dumps([{'name': t.name, 'description': t.description, 'inputSchema': t.inputSchema} for t in tools.tools], ensure_ascii=False, indent=2))
                 return 0

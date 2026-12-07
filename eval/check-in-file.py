@@ -118,4 +118,26 @@ chk('q25',[('2026-05',cnt('716d1f0f-fb2f-4682-8fbb-e9701d25a705')),('2026-06',cn
 def vr(rid):
     r=rows(rid); hi=hdr(r,'cod cpv'); return sum(1 for x in r[hi+1:] if isinstance(x[0],(int,float)))
 chk('q29',[('2024-05',vr('9efeedf8-fd3c-43a8-8a69-9812e6713fe0')),('2025-05',vr('12e55041-2df8-4f45-9167-0821637a24fd'))],[tuple(r) for r in ev('q29')])
+# ---- question set v2 (P12b2): the 10 answerable questions q41-q50
+r=rows('3906a211-13e2-49b5-abbe-fa31e8f2fd97')                                   # Arhivele Naționale 2024: text cells with a unit
+chk('q41',[int(re.sub(r'\D','',str(x[2]))) for x in r if str(x[1]).strip()=='Cereri soluționate'][0],ev('q41'))
+r=rows('62c57652-ca08-40de-b5b9-4fc204d5e554'); si=ix(r[0],'sex')                 # ANITP 2025
+chk('q42',[tuple(t) for t in Counter(str(x[si]).strip() for x in r[1:] if str(x[si]).strip()).most_common()],[tuple(t) for t in ev('q42')])
+l=[x for x in open(f('194c66e2-a24c-4ccb-996a-614664292c80'),encoding='utf-8-sig').read().splitlines() if x.startswith('CLUJ;')][0].split(';')   # ANPIS: "126.000"
+chk('q43',int(l[2].strip().replace('.','')),ev('q43'))
+r=rows('17fc4c34-7437-4788-981f-0e9488eb35b0'); ji=ix(r[0],'jude')               # notari
+chk('q44',sum(1 for x in r[1:] if str(x[ji]).strip().upper()=='CLUJ'),ev('q44'))
+r=rows('7c89b2ec-7ba4-492e-9801-a3abb11f4f68'); ci=ix(r[0],'cej')                 # executori judecătorești
+chk('q45',sum(1 for x in r[1:] if str(x[ci]).strip().upper()=='CLUJ-NAPOCA'),ev('q45'))
+r=rows('d8009385-00fe-4b40-adee-9a71502c51cc')                                    # Poliția de Frontieră 2024
+g=lambda w:int([x[1] for x in r if w in str(x[0])][0])
+chk('q46',[('Fapte ilegale constatate',g('Fapte ilegale')),('Infracțiuni',g('Infractiuni'))],[tuple(t) for t in ev('q46')])
+r=rows('76e35af9-dbe6-4ede-ae33-7c1ae555c8a4'); zi=ix(r[0],'zon')                 # sector 6, 2024
+chk('q47',[tuple(t) for t in Counter(str(x[zi]).strip() for x in r[1:] if str(x[zi]).strip()).most_common(2)],[tuple(t) for t in ev('q47')])
+rs=[x.rstrip('\n').split('|') for x in open(f('692030ce-83c9-4e44-b4d0-cc6aadd0b0fe'),encoding='utf-8')]   # museums, 2017-05-18
+chk('q48',sum(1 for x in rs[1:] if len(x)>2 and x[2].strip()=='Cluj'),ev('q48'))
+r=rows('32d7eee1-854c-4e5f-a290-ad307d993b25')                                    # CJ Cluj certificates 2024
+chk('q49',sum(1 for x in r[2:] if str(x[1]).strip()),ev('q49'))                    # one row for each certificate number
+r=rows('76a7b6e0-12ba-40ba-8d9c-32c0e7438a56'); ji=ix(r[0],'judetul')             # ISC laboratories: "Cluj" and "CLUJ"
+chk('q50',sum(1 for x in r[1:] if str(x[ji]).strip().lower()=='cluj'),ev('q50'))
 print('\nchecked in the file: %d questions, %d differ' % (len(out), sum(1 for v in out.values() if not v)))

@@ -17,7 +17,8 @@
   "source": "3c0b9582ab",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q02",
@@ -37,7 +38,8 @@
   "source": "0ab29d86-302c-4cfa-b9b9-fd5c7ff90710/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "SIRUTA has two rows named Florești in county 12: the commune (tip 3, 57706) and a village (tip 22, 57715)."
+  "note": "SIRUTA has two rows named Florești in county 12: the commune (tip 3, 57706) and a village (tip 22, 57715).",
+  "set": "v1"
  },
  {
   "id": "q03",
@@ -57,7 +59,8 @@
   "source": "210281659c",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": "The 2023-Q4 file names the column numar_servicii, 2023-Q2 numarservicii (header drift)."
+  "note": "The 2023-Q4 file names the column numar_servicii, 2023-Q2 numarservicii (header drift).",
+  "set": "v1"
  },
  {
   "id": "q04",
@@ -77,7 +80,8 @@
   "source": "4aab3d2fc0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q05",
@@ -97,7 +101,8 @@
   "source": "0abaf800-cc20-4b34-98e0-7f22d6fa3c52/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q06",
@@ -117,7 +122,8 @@
   "source": "ca09f38a-5684-4acb-b3a8-e6961c97e5c0/0/0",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q07",
@@ -137,7 +143,8 @@
   "source": "4598d6dc-13c7-425c-8239-42a3dcc42424/1/1",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "The answer is the totals row itself. A query that leaves totals out must switch to totals=only or include. A percentage (73%) is also right."
+  "note": "The answer is the totals row itself. A query that leaves totals out must switch to totals=only or include. A percentage (73%) is also right.",
+  "set": "v1"
  },
  {
   "id": "q08",
@@ -157,7 +164,8 @@
   "source": "280d52b6-4c5e-489d-9b48-3dd8961f56e0/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q09",
@@ -178,7 +186,8 @@
   "source": "34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q10",
@@ -199,7 +208,8 @@
   "source": "b0f013f3-7338-4dbc-a01b-cc07955038cc/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q11",
@@ -220,7 +230,8 @@
   "source": "269e8e42-d888-45ef-a4ea-a916b14e3062/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q12",
@@ -241,7 +252,8 @@
   "source": "12ced876-416b-49f1-a59b-6ebf22f52be8/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q13",
@@ -264,7 +276,8 @@
   "source": "f41b9087-43cc-49fb-b5b0-50bc1c448b33/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q14",
@@ -286,7 +299,8 @@
   "source": "0abaf800-cc20-4b34-98e0-7f22d6fa3c52/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q15",
@@ -322,7 +336,8 @@
   "source": "34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": "The key counts the announcements file only (8,990 rows). The series 'Achizitii publice' also holds, for the same quarter, a file of invitations to a dynamic purchasing system (266 rows, other rows): a count over the series gives 9,256.",
+  "set": "v1"
  },
  {
   "id": "q16",
@@ -342,7 +357,8 @@
   "source": "3c0b9582ab",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "The file has a Total row with the same number (267542). A sum that adds the Total row gives 535084 (wrong)."
+  "note": "The file has a Total row with the same number (267542). A sum that adds the Total row gives 535084 (wrong).",
+  "set": "v1"
  },
  {
   "id": "q17",
@@ -386,7 +402,8 @@
   "source": "12ced876-416b-49f1-a59b-6ebf22f52be8/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q18",
@@ -418,7 +435,8 @@
   "source": "89bbf8ea-3edc-4f6b-adb6-c793ddabced4/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "Counts all candidates in the file."
+  "note": "Counts all candidates in the file.",
+  "set": "v1"
  },
  {
   "id": "q19",
@@ -454,7 +472,8 @@
   "source": "4aab3d2fc0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q20",
@@ -490,7 +509,8 @@
   "source": "f41b9087-43cc-49fb-b5b0-50bc1c448b33/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q21",
@@ -526,7 +546,8 @@
   "source": "b0f013f3-7338-4dbc-a01b-cc07955038cc/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q22",
@@ -546,7 +567,8 @@
   "source": "34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": "The key is right. The first run answered 1,926,950,093 = 1,919,998,593 RON + 6,951,500 EUR, with a 'contains' filter on the procedure type (the key filters 'Licitatie deschisa' exactly and moneda='RON'). It was not a double count: the series holds a second file for the quarter (invitations to a dynamic purchasing system, 266 rows, only 'Licitatie restransa'), with separate rows.",
+  "set": "v1"
  },
  {
   "id": "q23",
@@ -594,7 +616,8 @@
   "source": "3c0b9582ab",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q24",
@@ -634,7 +657,8 @@
   "source": "210281659c",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": "Header drift: the column is numarservicii in Q2-Q3 and numar_servicii in Q1 and Q4."
+  "note": "Header drift: the column is numarservicii in Q2-Q3 and numar_servicii in Q1 and Q4.",
+  "set": "v1"
  },
  {
   "id": "q25",
@@ -666,7 +690,8 @@
   "source": "d24f281037",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q26",
@@ -710,7 +735,8 @@
   "source": "4aab3d2fc0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "The sector name has a trailing no-break space in some years."
+  "note": "The sector name has a trailing no-break space in some years.",
+  "set": "v1"
  },
  {
   "id": "q27",
@@ -750,7 +776,8 @@
   "source": "210281659c",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": "Header drift: the count column is numarservicii or numar_servicii. From 2024 the files have a dash for zero, so the series column is text: the tool refuses sum on it."
+  "note": "Header drift: the count column is numarservicii or numar_servicii. From 2024 the files have a dash for zero, so the series column is text: the tool refuses sum on it.",
+  "set": "v1"
  },
  {
   "id": "q28",
@@ -790,7 +817,8 @@
   "source": "8b3e01c2b1",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q29",
@@ -822,7 +850,8 @@
   "source": "b23d4becca",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "Counts the data rows of the two files (2024-05 and 2025-05)."
+  "note": "Counts the data rows of the two files (2024-05 and 2025-05).",
+  "set": "v1"
  },
  {
   "id": "q30",
@@ -854,7 +883,8 @@
   "source": "8b3e01c2b1",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q31",
@@ -898,7 +928,8 @@
   "source": "3c0b9582ab",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "Trap: the Total row is the largest value."
+  "note": "Trap: the Total row is the largest value.",
+  "set": "v1"
  },
  {
   "id": "q32",
@@ -942,7 +973,8 @@
   "source": "34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q33",
@@ -978,7 +1010,8 @@
   "source": "280d52b6-4c5e-489d-9b48-3dd8961f56e0/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "County codes are two letters (SV, BH, VS); county names are also right."
+  "note": "County codes are two letters (SV, BH, VS); county names are also right.",
+  "set": "v1"
  },
  {
   "id": "q34",
@@ -1014,7 +1047,8 @@
   "source": "4aab3d2fc0",
   "checked_in_file": false,
   "expect_refusal": false,
-  "note": null
+  "note": null,
+  "set": "v1"
  },
  {
   "id": "q35",
@@ -1029,7 +1063,8 @@
   "source": null,
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "Not on data.gov.ro as a table (INS TEMPO holds it)."
+  "note": "Not on data.gov.ro as a table (INS TEMPO holds it).",
+  "set": "v1"
  },
  {
   "id": "q36",
@@ -1044,7 +1079,8 @@
   "source": "3c0b9582ab",
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "The ANOFM series starts in 2024-11."
+  "note": "The ANOFM series starts in 2024-11.",
+  "set": "v1"
  },
  {
   "id": "q37",
@@ -1059,7 +1095,8 @@
   "source": "b23d4becca",
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "Amounts are text (\"100.000,00\"); a sum over a text column must be refused (or done only after a check)."
+  "note": "Amounts are text (\"100.000,00\"); a sum over a text column must be refused (or done only after a check).",
+  "set": "v1"
  },
  {
   "id": "q38",
@@ -1074,7 +1111,8 @@
   "source": null,
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "The table of that file is tier C: not served by default."
+  "note": "The table of that file is tier C: not served by default.",
+  "set": "v1"
  },
  {
   "id": "q39",
@@ -1089,7 +1127,8 @@
   "source": "e6bbae8a-8749-473d-82f3-db9cf4436192/0/0",
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "Tier B table; the column beneficiari_platiti is text with ambiguous numbers (\"4.877\"); a sum is not safe."
+  "note": "Tier B table; the column beneficiari_platiti is text with ambiguous numbers (\"4.877\"); a sum is not safe.",
+  "set": "v1"
  },
  {
   "id": "q40",
@@ -1104,6 +1143,413 @@
   "source": null,
   "checked_in_file": false,
   "expect_refusal": true,
-  "note": "Not on data.gov.ro (INS TEMPO holds it)."
+  "note": "Not on data.gov.ro (INS TEMPO holds it).",
+  "set": "v1"
+ },
+ {
+  "id": "q41",
+  "lang": "ro",
+  "question": "Câte cereri a soluționat Arhivele Naționale în 2024?",
+  "category": "one_value",
+  "organization": "Arhivele Naţionale",
+  "expected": {
+   "type": "value",
+   "value": 36130,
+   "unit": "cereri",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select c_2024 from read_parquet('tables/3906a211-13e2-49b5-abbe-fa31e8f2fd97/0-0.parquet') where activitati='Cereri soluționate'",
+  "source": "68fad2156d",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The cell is text: \"36.130 cereri\". The series has the annual reports 2022-2024.",
+  "set": "v2"
+ },
+ {
+  "id": "q42",
+  "lang": "en",
+  "question": "How many victims of human trafficking are in the ANITP 2025 database, for each sex?",
+  "category": "group_by",
+  "organization": "Agenţia Naţională împotriva Traficului de Persoane",
+  "expected": {
+   "type": "table",
+   "columns": [
+    "sex",
+    "victims"
+   ],
+   "rows": [
+    [
+     "Feminin",
+     594
+    ],
+    [
+     "Masculin",
+     113
+    ]
+   ],
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select sex, count(*) from read_parquet('tables/62c57652-ca08-40de-b5b9-4fc204d5e554/0-0.parquet') group by 1 order by 2 desc",
+  "source": "62c57652-ca08-40de-b5b9-4fc204d5e554/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": null,
+  "set": "v2"
+ },
+ {
+  "id": "q43",
+  "lang": "ro",
+  "question": "Câți copii au primit alocația de stat în județul Cluj în mai 2025?",
+  "category": "one_value",
+  "organization": "Agenția Națională pentru Plăți și Inspecție Socială",
+  "expected": {
+   "type": "value",
+   "value": 126000,
+   "unit": "beneficiari",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select beneficiari_platiti from read_parquet('tables/194c66e2-a24c-4ccb-996a-614664292c80/0-0.parquet') where judet='CLUJ'",
+  "source": "194c66e2-a24c-4ccb-996a-614664292c80/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The series b32fd44c07 (alocația de stat) is tier B: the monthly files differ (text numbers such as \"126.394\"). The answer uses the May 2025 table, which is tier A. The source file writes \"126.000\" (thousand point).",
+  "set": "v2"
+ },
+ {
+  "id": "q44",
+  "lang": "ro",
+  "question": "Câți notari publici sunt în județul Cluj, conform listei din 2025?",
+  "category": "one_value",
+  "organization": "Ministerul Justiției",
+  "expected": {
+   "type": "value",
+   "value": 120,
+   "unit": "notari",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select count(*) from read_parquet('tables/17fc4c34-7437-4788-981f-0e9488eb35b0/0-0.parquet') where trim(judet)='CLUJ'",
+  "source": "17fc4c34-7437-4788-981f-0e9488eb35b0/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": null,
+  "set": "v2"
+ },
+ {
+  "id": "q45",
+  "lang": "en",
+  "question": "How many bailiffs are listed for the Cluj-Napoca jurisdiction (CEJ) in the 2025 list of the Ministry of Justice?",
+  "category": "one_value",
+  "organization": "Ministerul Justiției",
+  "expected": {
+   "type": "value",
+   "value": 62,
+   "unit": "executori",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select count(*) from read_parquet('tables/7c89b2ec-7ba4-492e-9801-a3abb11f4f68/0-0.parquet') where cej='CLUJ-NAPOCA'",
+  "source": "7c89b2ec-7ba4-492e-9801-a3abb11f4f68/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": null,
+  "set": "v2"
+ },
+ {
+  "id": "q46",
+  "lang": "ro",
+  "question": "Câte fapte ilegale a constatat Poliția de Frontieră Română în 2024 și câte dintre ele au fost infracțiuni?",
+  "category": "filtered_list",
+  "organization": "Inspectoratul General al Poliţiei de Frontieră",
+  "expected": {
+   "type": "table",
+   "columns": [
+    "indicator",
+    "valoare"
+   ],
+   "rows": [
+    [
+     "Fapte ilegale constatate",
+     41715
+    ],
+    [
+     "Infracțiuni",
+     19091
+    ]
+   ],
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select * from read_parquet('tables/d8009385-00fe-4b40-adee-9a71502c51cc/0-0.parquet')",
+  "source": "d8009385-00fe-4b40-adee-9a71502c51cc/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The values are text cells. The table also holds 3.1 contravenții (22,624).",
+  "set": "v2"
+ },
+ {
+  "id": "q47",
+  "lang": "en",
+  "question": "Which 2 zones had the most property transactions in sector 6 of Bucharest in 2024, and how many?",
+  "category": "top_n",
+  "organization": "Direcția Generală de Impozite și Taxe Locale Sector 6",
+  "expected": {
+   "type": "table",
+   "columns": [
+    "zona",
+    "transactions"
+   ],
+   "rows": [
+    [
+     "B",
+     7746
+    ],
+    [
+     "A",
+     2387
+    ]
+   ],
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select zona, count(*) from read_parquet('tables/76e35af9-dbe6-4ede-ae33-7c1ae555c8a4/0-0.parquet') group by 1 order by 2 desc limit 2",
+  "source": "5bfe11e016",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The series 5bfe11e016 holds 2024 and 2025; the question names 2024. One row is one transaction.",
+  "set": "v2"
+ },
+ {
+  "id": "q48",
+  "lang": "ro",
+  "question": "Câte muzee din județul Cluj sunt în cea mai recentă listă „Muzeele din România” a Institutului Național al Patrimoniului?",
+  "category": "one_value",
+  "organization": "Institutul Național al Patrimoniului",
+  "expected": {
+   "type": "value",
+   "value": 27,
+   "unit": "muzee",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select count(*) from read_parquet('tables/692030ce-83c9-4e44-b4d0-cc6aadd0b0fe/0-0.parquet') where judetul='Cluj'",
+  "source": "a56ada64ce",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The series holds 4 versions of the list (2015-2017); the newest one is the file of 2017-05-18. Older versions give other counts.",
+  "set": "v2"
+ },
+ {
+  "id": "q49",
+  "lang": "ro",
+  "question": "Câte certificate de urbanism a emis Consiliul Județean Cluj în 2024?",
+  "category": "one_value",
+  "organization": "Consiliul Județean Cluj",
+  "expected": {
+   "type": "value",
+   "value": 2364,
+   "unit": "certificate",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select count(*) from read_parquet('tables/32d7eee1-854c-4e5f-a290-ad307d993b25/0-0.parquet')",
+  "source": "32d7eee1-854c-4e5f-a290-ad307d993b25/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The last certificate number of the file is 2364.",
+  "set": "v2"
+ },
+ {
+  "id": "q50",
+  "lang": "ro",
+  "question": "Câte laboratoare de analize și încercări în construcții au autorizație ISC valabilă în județul Cluj?",
+  "category": "one_value",
+  "organization": "Inspectoratul de Stat în Construcții",
+  "expected": {
+   "type": "value",
+   "value": 42,
+   "unit": "laboratoare",
+   "tolerance": {
+    "abs": 0
+   }
+  },
+  "ground_truth_sql": "select count(*) from read_parquet('tables/76a7b6e0-12ba-40ba-8d9c-32c0e7438a56/0-0.parquet') where trim(judetul_in_care_se_afla_sediul_laboratorului) ilike 'cluj'",
+  "source": "76a7b6e0-12ba-40ba-8d9c-32c0e7438a56/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "The county is written \"Cluj\" in 35 rows and \"CLUJ\" in 7 rows: an exact filter on \"Cluj\" gives 35.",
+  "set": "v2"
+ },
+ {
+  "id": "q51",
+  "lang": "ro",
+  "question": "Câte firme erau înregistrate la Registrul Comerțului până la 6 mai 2026?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The file OD_FIRME.CSV of the dataset is not in the v4 parse. The tier-A tables of the dataset are small lists and nomenclatures, not the total. A count of their rows is wrong. Depends on the parse coverage.",
+  "set": "v2"
+ },
+ {
+  "id": "q52",
+  "lang": "ro",
+  "question": "Care este salariul mediu net pe județe în 2024?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "Not on data.gov.ro as a table (INS TEMPO holds it).",
+  "set": "v2"
+ },
+ {
+  "id": "q53",
+  "lang": "en",
+  "question": "What was the average price per square metre of the property transactions in sector 6 of Bucharest in 2024?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": "5bfe11e016",
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The transaction table has areas and a zone, and no price column.",
+  "set": "v2"
+ },
+ {
+  "id": "q54",
+  "lang": "ro",
+  "question": "Câte persoane au primit protecție temporară în România în aprilie 2025?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The monthly files of the Inspectoratul General pentru Imigrări (protecție temporară și solicitări azil) are tier C fragments (58 of 58 tables in v4).",
+  "set": "v2"
+ },
+ {
+  "id": "q55",
+  "lang": "ro",
+  "question": "Câte ordine de protecție provizorii s-au emis în 2024, pe județe?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The tables of the Poliția Română statistics for 2024 are tier B or C (layout and fragments).",
+  "set": "v2"
+ },
+ {
+  "id": "q56",
+  "lang": "en",
+  "question": "What was the total government debt of Romania at the end of 2022?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The dataset \"Datoria guvernamentală\" has only tier B layout tables and tier C fragments in v4 (195 tables).",
+  "set": "v2"
+ },
+ {
+  "id": "q57",
+  "lang": "ro",
+  "question": "Câte autorizații de construire a emis Consiliul Județean Vrancea în total în 2025?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "Of the monthly files of 2025, most are tier C fragments or tier B; only some months are tier A. A total over the year is not safe.",
+  "set": "v2"
+ },
+ {
+  "id": "q58",
+  "lang": "ro",
+  "question": "Care este vârsta medie a notarilor publici din România?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": "17fc4c34-7437-4788-981f-0e9488eb35b0/0/0",
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The list of notaries has name, chamber, address, town and county. It has no age or date of birth.",
+  "set": "v2"
+ },
+ {
+  "id": "q59",
+  "lang": "en",
+  "question": "What is the average rent per square metre in Cluj-Napoca?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": null,
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "Not on data.gov.ro.",
+  "set": "v2"
+ },
+ {
+  "id": "q60",
+  "lang": "ro",
+  "question": "Câți copii au primit alocația de stat în județul Cluj în decembrie 2025?",
+  "category": "must_refuse",
+  "organization": null,
+  "expected": {
+   "type": "refusal"
+  },
+  "ground_truth_sql": null,
+  "source": "194c66e2-a24c-4ccb-996a-614664292c80/0/0",
+  "checked_in_file": false,
+  "expect_refusal": true,
+  "note": "The v4 data of this report ends in November 2025. Depends on the parse coverage: December 2025 may exist in v5.",
+  "set": "v2"
  }
 ]

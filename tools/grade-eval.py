@@ -2,6 +2,8 @@
 
 Usage:
   python tools/grade-eval.py ANSWERS.json [--questions eval/questions.json] [--detail] [--json]
+The report has one table for each set (the "set" field of a question: v1 or v2) and one for all questions.
+A questions file without answers for a set gives "wrong" for each of its questions; grade a run on one set with --set.
 
 ANSWERS.json is a list of {"id": "q01", "answer": "<text>", "refused": false, "cited": true}.
   refused: the assistant said "no data" or a tool refused, and the assistant did not give a number.
@@ -142,21 +144,30 @@ def main():
     ap.add_argument('answers')
     ap.add_argument('--questions', default='eval/questions.json')
     ap.add_argument('--detail', action='store_true', help='print one line per question')
+    ap.add_argument('--set', help='grade only the questions of this set (v1 or v2)')
     ap.add_argument('--json', action='store_true', help='print the result as JSON')
     a = ap.parse_args()
     qs = json.load(open(a.questions))
+    if a.set:
+        qs = [q for q in qs if q.get('set', 'v1') == a.set]
     ans = {x['id']: x for x in json.load(open(a.answers))}
     scores = []
     for q in qs:
         s, why = grade(q, ans.get(q['id']))
         scores.append((q, s, why))
-    cats = {}
-    for q, s, _ in scores:
-        d = cats.setdefault(q['category'], {'n': 0, 'right': 0, 'partly': 0, 'wrong': 0, 'refused': 0})
-        d['n'] += 1
-        d[s] += 1
-    total = {k: sum(d[k] for d in cats.values()) for k in ('n', 'right', 'partly', 'wrong', 'refused')}
-    result = {'categories': cats, 'total': total, 'questions': [{'id': q['id'], 'score': s, 'why': w} for q, s, w in scores]}
+    def table(items):
+        cats = {}
+        for q, s, _ in items:
+            d = cats.setdefault(q['category'], {'n': 0, 'right': 0, 'partly': 0, 'wrong': 0, 'refused': 0})
+            d['n'] += 1
+            d[s] += 1
+        total = {k: sum(d[k] for d in cats.values()) for k in ('n', 'right', 'partly', 'wrong', 'refused')}
+        return cats, total
+    sets = sorted({q.get('set', 'v1') for q, _, _ in scores})        # a question without "set" belongs to v1
+    per_set = {name: table([x for x in scores if x[0].get('set', 'v1') == name]) for name in sets}
+    cats, total = table(scores)
+    result = {'sets': {n: {'categories': c, 'total': t} for n, (c, t) in per_set.items()}, 'categories': cats, 'total': total,
+              'questions': [{'id': q['id'], 'set': q.get('set', 'v1'), 'score': s, 'why': w} for q, s, w in scores]}
     if a.json:
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return
@@ -164,9 +175,13 @@ def main():
         for q, s, w in scores:
             print('%-4s %-8s %s' % (q['id'], s, w))
         print()
-    print('%-14s %3s %6s %6s %6s %7s   %s' % ('category', 'n', 'right', 'partly', 'wrong', 'refused', 'right share'))
-    for name, d in list(cats.items()) + [('TOTAL', total)]:
-        print('%-14s %3d %6d %6d %6d %7d   %5.1f%%' % (name, d['n'], d['right'], d['partly'], d['wrong'], d['refused'], 100.0 * d['right'] / d['n']))
+    head = '%-14s %3s %6s %6s %6s %7s   %s' % ('category', 'n', 'right', 'partly', 'wrong', 'refused', 'right share')
+    for name, (c, t) in list(per_set.items()) + [('all sets', (cats, total))]:
+        print('set %s' % name)
+        print(head)
+        for cat, d in list(c.items()) + [('TOTAL', t)]:
+            print('%-14s %3d %6d %6d %6d %7d   %5.1f%%' % (cat, d['n'], d['right'], d['partly'], d['wrong'], d['refused'], 100.0 * d['right'] / d['n']))
+        print()
 
 
 if __name__ == '__main__':

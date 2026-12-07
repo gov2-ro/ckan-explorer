@@ -1,5 +1,6 @@
 # Releases
 
+- v0.33.0 — 2026-12-08 — P12b2: MCP fixes (client shows the instructions, same-title subtitles, one file for each period for overlapping files, context, match signal, units, refusals in the answer language, currency warning); question set v2 (60 questions).
 - v0.32.0 — 2026-12-08 — P12b: MCP tools v2 (`find_data`, `describe`, `column_values`, `query`, `run_sql`) with refusals, totals rows out and citations; 40-question set with a grader; first blind run 37 of 40 right (92.5%).
 - v0.31.0 — 2026-12-07 — P12a2: parser v4 (number format for each file, header penalty), tier-A rules (81% `yes`, 97% usable on a fresh hold-out), stable series keys, duplicate and repeated-content marks, one Parquet for each large series (408-file series 6.8 s to 0.38 s).
 - v0.30.0 — 2026-12-07 — P12a: table kinds and tiers, translations, series across datasets with header drift (552 series on v3), `/v1/series` routes, `_totals` parameter, explorer series page and tier filter. Tier-A precision 74% on the hold-out (target 90%; P12a2).
