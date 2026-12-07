@@ -1,0 +1,82 @@
+# P12 — MCP server for data.gov.ro (design)
+
+Status: draft, 2026-12-07. Owner (2026-12-07): "use what we built to create an MCP server for most of data.gov.ro data"; plan approved. On resources: "upgrade the server or, more likely, limit the number of available datasets in the first version".
+
+## Problem
+
+`api.py` already has an MCP endpoint with four tools (`search_tables`, `describe_table`, `query_rows`, `run_sql`). It works with a real MCP client (6-58 ms a call). But an AI assistant cannot use it well yet. Measured on the v2 parse of wave 1 (2026-12-07):
+
+- **Series.** 10,219 of the 11,898 tables at confidence 0.7 or more (86%) belong to 1,201 series: the same dataset and the same columns, one file per month or quarter, up to 611 files. Other series cross datasets: ANOFM publishes each month as a new dataset. A trend question needs one query per file.
+- **Totals rows.** 2,918 tables keep a totals row in the data. A query for "the county with the most unemployed" returns "Total" first. A sum counts everything twice.
+- **Answer size.** 20 search hits take 26 KB (about 7,000 tokens).
+- **Usable or not.** The parser keeps every table and grades it with a confidence score (header and edges). The score does not say what kind of table it is. Example: `anexa-1_2025.xls` (9 sheets) holds 6 good lookup tables, one half-right hierarchy ("Natura tranzacției": header `A | B`, merged cells not filled down), and English copies of the Romanian tables.
+
+## Usable tables: kinds and tiers
+
+A table gets a **kind** and a **tier**. Rules come first; labels measure them.
+
+| Kind | Meaning | Example |
+|---|---|---|
+| `data` | Observations: rows of facts with numbers, dates or periods. | Unemployment by county; procurement notices. |
+| `lookup` | A code list: a short unique code column and label columns. Useful for joins. | Transport modes, countries, NC8 codes. |
+| `text` | Text-heavy rows (long cells, few numbers). Readable, not for analysis. | Contact lists; "Natura tranzacției". |
+| `layout` | A report layout: transposed, years as columns, many totals. Usable after a reshape. | Budget annexes. |
+| `fragment` | A headerless block, a single row, or 2 rows or fewer. | Notes, stray blocks. |
+
+| Tier | Rule (first version) | Where it shows |
+|---|---|---|
+| A | Confidence 0.7 or more; kind `data` or `lookup`; 3 or more rows; fewer than 200 columns. | MCP by default; explorer; public API. |
+| B | Confidence 0.5 to 0.7, or kind `text` or `layout`. | Explorer and API, with the tag "de verificat". MCP only on request. |
+| C | Fragments, confidence under 0.5, wide sparse tables. | Catalog only. |
+
+- Measured with confidence, width and rows only (kinds not yet built): 11,533 of 16,538 wave-1 tables, 409 MB of 760 MB Parquet. With wave 2, about 1 GB. This fits the current server, so the first public version serves tier A only.
+- An English copy of a Romanian table (same shape, same sheet or file) is a `translation_of` link, not a second result.
+
+## Series
+
+- A **series** is a group of tables of one organization with the same columns, where each table covers one period. It can span datasets.
+- The **period** comes from, in order: the resource name, the dataset title, the sheet name, the file name (Romanian month names and short forms, `trimestrul I-IV`, `T II 2024`, `S1`, years). The fallback is the resource `created` date, marked as weak.
+- Each series gets one SQL view (`s_<n>`) with the columns `period`, `period_source`, `table_id`, then the data columns. Columns with types that differ between members become text.
+- The API and MCP query a series as one table.
+
+## Totals rows
+
+The parser marks each totals row in a boolean column `_total`. MCP answers leave these rows out by default. The REST rows endpoint keeps them, with the column visible.
+
+## MCP tools, version 2 (P12b)
+
+Model: the public MCP of `tempo-ins-dump` (ins.gov2.ro): find, describe, look up values, query, with refusals and a licence sentence. Read its `app/services/public_mcp.py` for the limits; copy ideas, not files.
+
+| Tool | Does |
+|---|---|
+| `find_data` | Search series and tier-A tables. Compact cards: title, organization, period range, rows, kind, key columns. |
+| `describe` | Columns with types and units where known, sample rows, period coverage, kind, tier, caveats (totals, uncertain numbers). |
+| `column_values` | Distinct values with counts, so that the assistant uses exact filter values. |
+| `query` | Structured query: filters, period range, group by, aggregates, sort, limit. Totals rows out by default. Refuses arithmetic on `ambiguous_number` columns. |
+| `run_sql` | Expert fallback over table and series views. |
+
+Every answer carries the source URLs, the licence and a citation sentence.
+
+## Measure: a question set (P12b)
+
+About 40 real questions with checked answers (for example "rural schools in Cluj", "unemployment rate in Dolj, February 2026", "top buyers, Q2 2024"). Run them through an assistant on each release; report the share answered right. Claude Code agents run them on session tokens; no paid API.
+
+## Decisions
+
+| Decision | Rationale | Cost of the alternative |
+|---|---|---|
+| The first public version serves tier A only. | Owner: limit the datasets rather than upgrade. Tier A is about 1 GB with wave 2. | Serving all tables: more disk, and more wrong answers from fragments and half-read tables. |
+| Kinds and tiers by rules, checked by labels. | Cheap, explainable, no paid calls. | An LLM per table gives better kinds, but it costs money and needs the owner's yes. |
+| Series and kinds in a separate catalog step (`enrich-catalog.py`), not in the parser. | Series need the whole catalog; the parser works file by file. The step takes seconds and runs after each parse. | Inside the parser: every catalog change needs a full re-parse (20 minutes). |
+| Totals rows marked in the Parquet (`_total`), not removed. | Some users want the totals; the source stays complete. | Removing them loses data and breaks the comparison with the file. |
+| MCP tools modeled on ins.gov2.ro. | That design already runs in public, with tests and limits. | A new tool design: more work, and two styles for one owner. |
+
+## Phases
+
+| Phase | Work | Needs the owner |
+|---|---|---|
+| P10c3 | Parser v3: `_total` column, vertical merged cells filled down, code row as header, stray values of wide sparse tables to notes. | no |
+| P12a | `enrich-catalog.py`: kinds, tiers, translations, series with periods; API and explorer show them; labels. | no |
+| P12b | MCP tools v2 and the question set. | no |
+| P12c | First public deploy: tier A of waves 1-2, views made on first use, rate limit, host allow-list, weekly refresh. | yes (deploy, name) |
+| Later | P10b3 (ANPM XML), P10e (keys: CUI, SIRUTA, county), P10x (large files). | P10b3: yes (owner chose "later") |

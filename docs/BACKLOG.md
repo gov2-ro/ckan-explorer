@@ -49,6 +49,11 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
   - [ ] P11b2 — Browser check (360 px, dark theme, focus order, clipboard, CSV download); column profile view.
   - [ ] P11c — English copy; links between tables that share a key (needs P10e).
   - [ ] P11d — Public deploy with the API. Needs the owner's yes.
+- [~] **P12 — MCP server for data.gov.ro** (owner, 2026-12-07: plan approved; "limit the number of available datasets in the first version" rather than upgrade the server). Design: `docs/specs/P12-mcp.md`.
+  - [~] P10c3 — Parser v3: `_total` column, vertical merged cells, code-row headers (164 tables), wide sparse tables. Brief: `docs/briefs/P10c3-parse-round3.md`.
+  - [~] P12a — Kinds, tiers, translations and series (`enrich-catalog.py`); API and explorer show them. Brief: `docs/briefs/P12a-enrich-catalog.md`.
+  - [ ] P12b — MCP tools v2 (on the ins.gov2.ro pattern) and a question set of about 40 checked questions.
+  - [ ] P12c — First public deploy: tier A of waves 1-2 (about 1 GB Parquet), views made on first use, rate limit, host allow-list, weekly refresh. Needs the owner's yes and a name.
 - [ ] **P9a — Filtered fetch.** `fetch-datasets.py` accepts `--q` and `--fq` (passed to `package_search`), so that the user can fetch one search or one organization.
 - [~] **P9b — Download resource files.** `tools/download-resources.py` (a first version takes a saved `package_search` JSON; the size preview and `HEAD` fallback are not done). A script reads `datasets.jsonl` and saves each resource file into one folder per dataset. It prints the total known size first (from the `size` field; HEAD request when `size` is missing). First use case: data.gov.ro, `q=seap e-licitatie achizitii publice`, organization `agentia-pentru-agenda-digitala-a-romaniei`.
 - [ ] Later: activate the large portals (ckan.govdata.de, data.gov.gr, data.gov.ie, data.overheid.nl, data.humdata.org) when development is stable. Check the URLs in `docs/reference/ckan-instances.csv` (API works, dataset count, CKAN version); choose portals to add.

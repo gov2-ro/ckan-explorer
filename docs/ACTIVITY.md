@@ -1,5 +1,19 @@
 # Activity
 
+## 2026-12-07 — P12 design: MCP server for data.gov.ro (Opus)
+
+**Done**
+- The MCP endpoint of `api.py` works with a real client (`mcp` SDK, streamable HTTP): `search_tables` 58 ms, `describe_table` 6 ms, `run_sql` 41 ms.
+- Design `docs/specs/P12-mcp.md`; briefs P10c3 (parser v3) and P12a (kinds, tiers, series).
+- Measured on the v2 parse of wave 1: 10,219 of 11,898 tables at confidence 0.7 or more are in 1,201 series (same dataset, same columns; up to 611 files). 2,918 tables keep a totals row. 20 search hits take 26 KB. Tables at confidence 0.7 or more, under 200 columns, with 3 or more rows: 11,533 tables, 409 MB of 760 MB.
+- Owner example `anexa-1_2025.xls` (a48d3f4c): 6 good lookup tables (transport, countries, counties, NC8 2024 and 2025), "Natura Tranzactiei" half right (header `A | B`, merged cells not filled down, 15 of 21 rows with an empty category, flagged as a two-column dictionary at 0.6), English copies as separate tables.
+
+**Decided**
+- The first public version serves tier A only (owner: limit the datasets rather than upgrade the server). Cost of serving all tables: more disk and more wrong answers.
+- Kinds and tiers by rules, measured on 100 new labels. Cost of an LLM per table: paid calls that need the owner's yes.
+- Series and kinds in a separate catalog step, not in the parser: series need the whole catalog. Cost of the alternative: a 20-minute re-parse for each rule change.
+- The MCP query refuses arithmetic on `ambiguous_number` columns and leaves totals rows out by default. Cost of the alternative: wrong sums in answers that look certain.
+
 ## 2026-12-07 — Opus review of P10c2, P11a and P11b
 
 **Done**
