@@ -84,7 +84,8 @@ Measured on the catalog of 2026-12-07 (tabular formats; a file of unknown size c
 |---|---|---|---|
 | P8 | DataStore headers and sample rows (running) | about 96 requests | no |
 | P10a | Parse spike on a sample: measure what we can parse, by format. Files on DCx2. | about 320 requests, under 300 MB | approved 2026-12-07 |
-| P10b1 | **Wave 1:** tabular files of 10 MB or less, in datasets with a resource created since 2023-01-01. Disk: geana. | 9,213 requests, about 2.5 GB | **yes**, after the P10a numbers |
+| P10b1 | **Wave 1:** tabular files of 10 MB or less, in datasets with a resource created since 2025-01-01 (owner, 2026-12-07). Disk: geana. | 5,797 requests, about 1.7 GB | approved 2026-12-07 |
+| P10b1+ | Wave 1 extension: the same, for datasets active in 2023-2024. | 3,416 requests, about 0.8 GB | yes |
 | P10b2 | Wave 2: the other tabular files of 10 MB or less (older datasets). | 9,890 requests, about 1 GB | yes |
 | P10b3 | Wave 3: ANPM air-quality XML (history 2007-2014, one adapter). | 16,606 requests, small files | yes |
 | P10x | **Deferred:** the 594 tabular files over 10 MB (about 61 GB; ONRC, SEAP, MJ, MS, MFP, education). They need streaming parse and more memory. | 594 requests, about 61 GB | yes |

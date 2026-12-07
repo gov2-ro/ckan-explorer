@@ -20,10 +20,11 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 - [ ] P8 follow-up: show the `sample` rows in the P7 fields UI, so that a reader sees when DataPusher took a title row as the header.
 - [~] **P10 — data.gov.ro as a data API** (session goal, 2026-12-07). Design: `docs/specs/P10-data-api.md`. Pipeline: file mirror, parse to Parquet tables, FastAPI + DuckDB + MCP (the `tempo-ins-dump` stack).
   - [x] **P10a — Parse spike.** Done 2026-12-07. Brief: `docs/briefs/P10a-parse-spike.md`. 320 requests, 120 MB kept on DCx2. Result: 89% of wave-1 files give a good table; header rule right on 85% (tuned) and 75% (hold-out). Numbers: `data/data.gov.ro/spike-p10a/summary.json`; entry in `docs/ACTIVITY.md`. Script: `tools/parse-spike.py`.
-  - [ ] Waits for owner: **P10b1 — Wave 1 mirror.** Tabular files of 10 MB or less, in datasets with a resource created since 2023: 9,213 requests, about 2.5 GB, on geana (owner, 2026-12-07). Go after the P10a numbers.
+  - [~] **P10b1 — Wave 1 mirror.** Tabular files of 10 MB or less, in datasets with a resource created since 2025 (owner chose 2025 over 2023, 2026-12-07): 5,797 requests, about 1.7 GB, on geana. Brief: `docs/briefs/P10b-mirror-files.md`.
+  - [ ] P10b1+ — the same for datasets active in 2023-2024 (3,416 files, about 0.8 GB). Needs the owner's yes.
+  - [~] **P10c — Parse files to tables.** Brief: `docs/briefs/P10c-parse-tables.md`. First round on the 320 spike files.
   - [ ] P10b2 — Wave 2: the other small tabular files (9,890 requests, about 1 GB). P10b3 — Wave 3: ANPM XML (16,606 requests).
   - [ ] P10x — Deferred (owner, 2026-12-07): 594 tabular files over 10 MB, about 61 GB (ONRC, SEAP, MJ, MS, MFP, education). Streaming parse; agree on an owner with `institutii-publice` for ONRC, MF and SEAP.
-  - [ ] P10c — Parse all to Parquet and a catalog DuckDB.
   - [ ] P10d — API and MCP on the Mac; then a deploy decision (Hetzner is small).
   - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.
 - [ ] **P9a — Filtered fetch.** `fetch-datasets.py` accepts `--q` and `--fq` (passed to `package_search`), so that the user can fetch one search or one organization.
