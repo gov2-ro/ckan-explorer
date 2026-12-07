@@ -1,5 +1,24 @@
 # Activity
 
+## 2026-12-07 — P8 fetch-fields.py built and run
+
+**Done**
+- Wrote `fetch-fields.py` (standard library) and `tests/test_fetch_fields.py` (8 tests; 55 tests pass).
+- Re-fetched data.gov.ro with `fetch-datasets.py`: 5,277 datasets, 6 requests, 3:52. 4,500 resources are in the DataStore.
+- Ran `fetch-fields.py` with `--limit 400`: 401 requests, 527 s plus a 1-request test. 4,387 records: 4,336 ok (all sql), 51 not_found (sql). Largest response 263,988 bytes.
+- Ran `org-stats.py --all` and `report.py`. The site builds.
+
+**Hard**
+- The request cap stopped the run. About 113 resources are left. Cause: each missing table forces a bisection (about 6 extra requests each), so 51 missing tables cost far more than the 90 requests expected.
+- Header check on 4,336 ok tables: 187 have a bad name (mostly floats such as `2008.0`); 0 tables have 0 rows.
+
+**Resume**
+- Changed the batch-failure rule: a table named in the error is `not_found`; the script resends the rest. Test `test_named_missing_table_dropped_without_bisect` added.
+- The resume fetched the last 113 resources in 17 requests (3 not_found, 110 ok). Final: 4,500 records, 4,446 ok, 54 not_found. The ok tables hold 19,685,558 rows; median 6 columns, maximum 72. The first resume run used the exact-quote match; the real error text escapes quotes, so I made the match accept `\"`. That run needed no further requests.
+
+**Decided**
+- Stopped at the cap, as the brief says. Cost: the run is incomplete. A re-run resumes.
+
 ## 2026-12-07 — DataStore API share; P8 method revised (user questions)
 
 **Done**

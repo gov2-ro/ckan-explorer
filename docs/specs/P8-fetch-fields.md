@@ -48,7 +48,10 @@ UNION ALL ...
 
 - **Injection guard:** the script puts an id into SQL only if the id matches the UUID pattern. Other ids go to method B.
 - The field names are the keys of the first sample row, in table order. Leave out `_id` and `_full_text`.
-- **Batch failure:** if one table in a batch does not exist, the whole query fails. Then split the batch in two halves and try each half again, down to one table. A single table that fails gets status `not_found` (error text contains "does not exist") or `error`.
+- **Batch failure:** if one table in a batch does not exist, the whole query fails.
+  - If the error text names the table (`relation "<id>" does not exist`), record that id as `not_found`. Then send the rest of the batch again.
+  - If the error names no table in the batch, split the batch in two halves and try each half again, down to one table. A single table that fails gets status `error`.
+  - Revised 2026-12-07. The first run bisected: 51 missing tables cost about 300 extra requests.
 - **Empty table** (`s` is null): fetch that resource with method B.
 - **No SQL endpoint:** if the first SQL request fails with HTTP 403, 404, or a CKAN "not authorized" error, use method B for all resources.
 

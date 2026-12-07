@@ -1,5 +1,6 @@
 # Releases
 
+- v0.15.0 — 2026-12-07 — P8 `fetch-fields.py`: DataStore headers, row counts and 3 sample rows for all 4,500 data.gov.ro DataStore tables, in about 420 requests.
 - v0.14.0 — 2026-12-07 — DataStore API share per organization (stats and report); P8 spec revised to a batched SQL method, with a Sonnet brief.
 - v0.13.0 — 2026-11-03 — `tools/download-resources.py`: download all resource files of a `package_search` result; P9a and P9b added to the backlog.
 - v0.12.0 — 2026-10-27 — Portal page: one filterable dataset list, organization links, RSS of recent updates, file size and file-type stats; sample portal portal.opendata.dk.
