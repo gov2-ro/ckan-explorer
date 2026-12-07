@@ -1,5 +1,6 @@
 # Releases
 
+- v0.21.0 — 2026-12-07 — P10b `mirror-files.py` and the wave-1 mirror on geana: 5,780 files of datasets active since 2025; 5,753 ok (1.93 GB), 21 over 10 MB.
 - v0.20.0 — 2026-12-07 — P10d `api.py`: read-only data API (datasets, tables, columns, rows with filters, locked SQL) and an MCP endpoint with 4 tools; runs on the Mac.
 - v0.19.0 — 2026-12-07 — P10c `parse-tables.py`: files to Parquet tables and a catalog DuckDB, with confidence and a review list; 297 spike files give 515 tables.
 - v0.18.0 — 2026-12-07 — P10a parse spike (`tools/parse-spike.py`): 320 sample files, about 87% give a good table; header rule right in 75% (hold-out).

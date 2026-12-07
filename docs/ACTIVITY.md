@@ -1,5 +1,23 @@
 # Activity
 
+## 2026-12-07 — P10b wave-1 file mirror (Sonnet)
+
+**Done**
+- `mirror-files.py` and `tests/test_mirror_files.py` (6 tests). Mirror: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-mirror/<resource_id>/<file>` plus `manifest.jsonl`.
+- Selection (since 2025-01-01; csv, xls, xlsx, ods; 10 MB or less, or unknown size): 5,780 files (the plan said 5,797), 1.85 GB known bytes, 363 of unknown size. Dry-run count was under the 6,500 cap.
+- Result: 5,753 ok, 1.93 GB on disk (1.8 G by `du`); 21 `too_large` (unknown size, over 10 MB; they belong to P10x); 3 `error` (2 read time-outs, 1 DNS failure on anpm.ro); 3 `http_error` (one each of 404, 500 and 503). 5,742 requests in the full run, plus 20 in the test run and 1 stalled request. Download time about 1 h 45 min (15:39 to 17:22 UTC), at 0.5 s sleep.
+- Real format from the first bytes, against the `format` field: xlsx 3,677 zip and 35 OLE; xls 1,295 OLE, 17 zip and 5 html/xml; csv 636 text, 4 zip and 1 html/xml; ods 83 zip. So 62 of 5,753 files (1.1%) differ from the label.
+
+**Hard**
+- The first run stalled on one slow server: `urlopen` timeout is per socket read, so a trickle never times out. Fix: a 300 s deadline for each file, checked while reading. The run resumed from the manifest (57 files skipped).
+- The stalled file later ended as a time-out error. Retries on it cost a few minutes of the run.
+
+**Decided**
+- The http to https upgrade applies only to `data.gov.ro` hosts. Reason: external hosts may not serve https, and the tests need plain http on 127.0.0.1.
+- The 20% fail-fast rule counts `too_large` as not ok, per the brief. It did not trigger.
+- Request cap 6,500 is a per-run `--max-requests` option. Cost of no option: a loop with retries could pass the owner's cap.
+- Opus review: `resp.read(1 MB)` blocks until a full megabyte arrives, so the deadline was checked only between megabytes. Changed to `read1(64 KB)`. A deadline hit is no longer retried; before, one dead server could cost 4 × 300 s.
+
 ## 2026-12-07 — P10d api.py, first round on the P10c spike output (Sonnet)
 
 **Done**
