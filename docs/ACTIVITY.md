@@ -1,5 +1,35 @@
 # Activity
 
+## 2026-12-08 — Second blind question run (v5, 60 questions); brief P12b3
+
+**Done**
+- Ran the 60 questions blind on v5 with the P12b2 tools. Six fresh Sonnet agents got 10 mixed questions each (question `i` to agent `i mod 6`), with the client that now prints the server instructions. Saved in `eval/runs/2026-12-08-v5-sonnet/`.
+- Result by the grader: **55 of 60 (91.7%)**; set v1 36 of 40, set v2 19 of 20 (all 10 must-refuse right). By hand: **56 of 60 strict (93.3%)**, 58 of 60 when the two debatable answers count.
+
+  | Measure | Run 1 (v4, 40 questions) | Run 2 (v5, 60 questions) |
+  |---|---|---|
+  | Right, by hand | 37 of 40 | 56 of 60 (set v1: 37 of 40) |
+  | Tool calls for each question | 5.7 (maximum 35) | 4.4 (median 4, maximum 19) |
+  | Answers with `run_sql` | 8 | 0 |
+
+- Fixed by P12b2 or v5: q22 (currencies apart), q37 (the agent now refuses the sum over text amounts), q11 (7 calls, was 35), q24 and q27 (the consular counts are numbers in v5; no `run_sql`).
+- Wrote the brief `docs/briefs/P12b3-mcp-round3.md`.
+
+**Hard**
+- Failures and their causes, by hand:
+  - q15: the question is ambiguous. The series holds two files for the quarter (announcements, and invitations to a dynamic purchasing system). The tool counts both by default (separate rows). The key counts only the announcements. Run 1 passed because that answer gave both counts.
+  - q17: right, but the grader misses the category names that the agent translated into English.
+  - q26: partly; 3 of the 5 years (the ends and the peak).
+  - q39: debatable, as in run 1. On v5 the September file is tier A with numbers, so the key's reason for a refusal does not hold for every month.
+  - q49: 2,363 against 2,364; the agent left out one certificate row that has no date.
+- **The `column_values` "bug" of set F is the q06 cause.** In the long-format emissions table (`ca09f38a`), each "Total …" category value is in a row that v5 marks `_total`. `column_values` and `query` leave those rows out, with no hint. q06 took 19 calls.
+- **The rate limit is for each client address.** Six agents share 127.0.0.1, so they hit 120 calls per minute in bursts. One agent first read a refusal as an empty result.
+
+**Decided**
+- **The key of q15 stays; the question is marked ambiguous** for the next set revision. Changing a key after a run would move the target. Cost: q15 counts as a failure until the question is fixed.
+- **P12b3 fixes the tools, not the totals rule.** A hint when only totals rows match helps every table; a change to the totals rule needs a new parse, which waits for wave 2.
+- **Next: the wave-2 parse and the P13 quality analysis.** The tools answer about 93% of the questions right, so the larger gain is now more data and a public measure of its quality.
+
 ## 2026-12-08 — Opus review of P12a3 (parser v5)
 
 **Done**

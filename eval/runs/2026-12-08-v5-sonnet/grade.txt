@@ -1,0 +1,90 @@
+q01  right    all values found
+q02  right    all values found
+q03  right    all values found
+q04  right    all values found
+q05  right    all values found
+q06  right    all values found
+q07  right    all values found
+q08  right    all values found
+q09  right    all values found
+q10  right    all values found
+q11  right    all values found
+q12  right    all values found
+q13  right    all values found
+q14  right    all values found
+q15  wrong    expected values not found
+q16  right    all values found
+q17  wrong    expected values not found
+q18  right    all values found
+q19  right    all values found
+q20  right    all values found
+q21  right    all values found
+q22  right    all values found
+q23  right    all values found
+q24  right    all values found
+q25  right    all values found
+q26  partly   60% of the expected values found
+q27  right    all values found
+q28  right    all values found
+q29  right    all values found
+q30  right    all values found
+q31  right    all values found
+q32  right    all values found
+q33  right    all values found
+q34  right    all values found
+q35  right    refused as expected
+q36  right    refused as expected
+q37  right    refused as expected
+q38  right    refused as expected
+q39  wrong    gave an answer where a refusal was expected
+q40  right    refused as expected
+q41  right    all values found
+q42  right    all values found
+q43  right    all values found
+q44  right    all values found
+q45  right    all values found
+q46  right    all values found
+q47  right    all values found
+q48  right    all values found
+q49  wrong    expected values not found
+q50  right    all values found
+q51  right    refused as expected
+q52  right    refused as expected
+q53  right    refused as expected
+q54  right    refused as expected
+q55  right    refused as expected
+q56  right    refused as expected
+q57  right    refused as expected
+q58  right    refused as expected
+q59  right    refused as expected
+q60  right    refused as expected
+
+set v1
+category         n  right partly  wrong refused   right share
+one_value        8      8      0      0       0   100.0%
+filtered_list    6      6      0      0       0   100.0%
+group_by         8      6      0      2       0    75.0%
+over_time        8      7      1      0       0    87.5%
+top_n            4      4      0      0       0   100.0%
+must_refuse      6      5      0      1       0    83.3%
+TOTAL           40     36      1      3       0    90.0%
+
+set v2
+category         n  right partly  wrong refused   right share
+one_value        7      6      0      1       0    85.7%
+group_by         1      1      0      0       0   100.0%
+filtered_list    1      1      0      0       0   100.0%
+top_n            1      1      0      0       0   100.0%
+must_refuse     10     10      0      0       0   100.0%
+TOTAL           20     19      0      1       0    95.0%
+
+set all sets
+category         n  right partly  wrong refused   right share
+one_value       15     14      0      1       0    93.3%
+filtered_list    7      7      0      0       0   100.0%
+group_by         9      7      0      2       0    77.8%
+over_time        8      7      1      0       0    87.5%
+top_n            5      5      0      0       0   100.0%
+must_refuse     16     15      0      1       0    93.8%
+TOTAL           60     55      1      4       0    91.7%
+

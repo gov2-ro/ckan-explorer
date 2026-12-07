@@ -1,5 +1,6 @@
 # Releases
 
+- v0.35.0 — 2026-12-08 — Second blind question run on v5: 60 questions, 56 right by hand (93.3%), 4.4 tool calls for each question, no raw SQL; brief P12b3.
 - v0.34.0 — 2026-12-08 — P12a3 parser v5: subtotal rows (`_total` 3,736 to 20,230 rows), number patterns (15,497 columns from text to numbers), implicit fill-down, trimmed text, CSV rows not dropped (1,093 recovered); series keys kept by member overlap (563 of 569); tier A 8,851 tables, 92.5% `yes` on a fresh sample.
 - v0.33.0 — 2026-12-08 — P12b2: MCP fixes (client shows the instructions, same-title subtitles, one file for each period for overlapping files, context, match signal, units, refusals in the answer language, currency warning); question set v2 (60 questions).
 - v0.32.0 — 2026-12-08 — P12b: MCP tools v2 (`find_data`, `describe`, `column_values`, `query`, `run_sql`) with refusals, totals rows out and citations; 40-question set with a grader; first blind run 37 of 40 right (92.5%).
