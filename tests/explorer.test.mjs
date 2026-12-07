@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   parseTableQuery, buildTableQuery, filtersToParams, rowsUrl, issueText, ISSUE_TEXT, statusText, fmtCell, safeHttps,
   parseSearchQuery, buildSearchQuery, fmtInt, plural, columnsParam, columnKind, MAX_COLS, LONG_CELL,
+  tierParam, tierInfo, kindText, seriesLine, periodSourceText,
 } from '../explorer/js/state.js';
 
 const RID = '280d52b6-4c5e-489d-9b48-3dd8961f56e0';
@@ -26,9 +27,11 @@ test('query state round trip', () => {
   assert.equal(parseTableQuery(`?id=${RID}/0/0&_tab=zzz&an=`).tab, 'date');
   assert.deepEqual(parseTableQuery(`?id=${RID}/0/0&an=`).filters, []);
   // search state
-  const s = { q: 'școală', tab: 'tabele', org: 'ministerul', col: 'cui', safe: true, offset: 40 };
+  const s = { q: 'școală', tab: 'tabele', org: 'ministerul', col: 'cui', tier: 'A', offset: 40 };
   assert.deepEqual(parseSearchQuery('?' + buildSearchQuery(s)), s);
-  assert.deepEqual(parseSearchQuery(''), { q: '', tab: 'seturi', org: '', col: '', safe: false, offset: 0 });
+  assert.deepEqual(parseSearchQuery(''), { q: '', tab: 'seturi', org: '', col: '', tier: 'AB', offset: 0 });
+  assert.equal(parseSearchQuery('?nivel=zzz').tier, 'AB');
+  assert.ok(!buildSearchQuery({ q: 'x', tab: 'seturi', org: '', col: '', tier: 'AB', offset: 0 }).includes('nivel'));
 });
 
 test('filters to API parameters', () => {
@@ -95,4 +98,33 @@ test('date columns and date filters', () => {
   const st = { id: `${RID}/0/0`, sort: '', offset: 0, tab: 'date', filters: f };
   assert.deepEqual(parseTableQuery('?' + buildTableQuery(st)), st);
   assert.ok(LONG_CELL > 0);
+});
+
+test('tiers, kinds and series text', () => {
+  assert.equal(tierParam('AB'), 'A,B');
+  assert.equal(tierParam('A'), 'A');
+  assert.equal(tierParam('ABC'), 'A,B,C');
+  assert.equal(tierInfo('A').tone, 'success');
+  assert.equal(tierInfo('B').tone, 'warning');
+  assert.equal(tierInfo(null), null);
+  assert.equal(kindText('lookup'), 'listă de coduri');
+  assert.equal(kindText('constructor'), '');                            // no prototype lookup
+  assert.equal(seriesLine({ members: 12, first_period: '2024-01', last_period: '2024-12' }), 'Seria: 12 fișiere, 2024-01 – 2024-12');
+  assert.equal(seriesLine({ members: 1, first_period: '2024', last_period: '2024' }), 'Seria: 1 fișier, 2024');
+  assert.equal(seriesLine({ members: 2, first_period: null, last_period: null }), 'Seria: 2 fișiere');
+  assert.equal(periodSourceText('created'), 'data încărcării (nesigur)');
+  assert.equal(periodSourceText('toString'), 'toString');
+  const url = rowsUrl({ id: '7', filters: [{ col: 'period', op: 'gt', value: '2024-02' }], sort: '-period' }, [['_limit', '100']], 'series');
+  assert.equal(url, '/v1/series/7/rows?period__gt=2024-02&_sort=-period&_limit=100');
+});
+
+test('totals switch in the URL and in the rows URL', () => {
+  const st = { id: `${RID}/0/0`, sort: '', offset: 0, tab: 'date', filters: [], totals: 'exclude' };
+  const q = buildTableQuery(st);
+  assert.ok(q.includes('_totals=exclude'));
+  assert.deepEqual(parseTableQuery('?' + q), st);
+  assert.equal(parseTableQuery(`?id=${RID}/0/0&_totals=include`).totals, undefined);       // default: totals rows are shown
+  assert.equal(parseTableQuery(`?id=${RID}/0/0&_totals=zzz`).totals, undefined);
+  assert.ok(!buildTableQuery(Object.assign({}, st, { totals: '' })).includes('_totals'));
+  assert.equal(rowsUrl(st, [['_limit', '5']]), `/v1/tables/${RID}/0/0/rows?_totals=exclude&_limit=5`);
 });

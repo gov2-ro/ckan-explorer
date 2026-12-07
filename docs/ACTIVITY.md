@@ -1,5 +1,87 @@
 # Activity
 
+## 2026-12-07 — Opus review of P10c3 and P12a; API on v3
+
+**Done**
+- Accepted parser v3 (v0.29.0). The owner's API on port 8010 serves v3 now. It runs from a clean worktree of the last commit (`scratchpad/ckan-head`), so that an agent's half-done edit cannot break it.
+- Accepted P12a with a known miss (v0.30.0). Ran all tests: API 23, enrich 9, parser 25, explorer JS 9; all pass. No HTML sinks and no inline style in the explorer.
+- Checked in Chrome on port 8011 (v3 data):
+  - The unemployment table of 2026-02 shows the "total" mark. "Ascunde rândurile de total" gives 42 of 43 rows and `_totals=exclude` in the URL. Dolj comes first, not "Total".
+  - Series 76 (ANOFM "Şomajul înregistrat", 21 files, 2024-11 to 2026-06) gives Dolj for each month. No console errors.
+- Small fixes by Opus: the series view escapes the period, period source and table id literals; the dataset list caption no longer says "primele 1".
+- Wrote the brief `docs/briefs/P12a2-tier-precision.md`.
+
+**Hard**
+- Series ids are sorted numbers and change between runs. Series 55 was ANOFM on v2 and an ANL payments series on v3, so the agent's links opened the wrong series. P12a2 makes the ids stable.
+
+**Decided**
+- **P12a is accepted, but tier A is not ready for the MCP default.** The hold-out gives 23 of 31 (74%) against the target of 90%. The infrastructure is right; the rules need a second round on v3 with a fresh hold-out. Cost of waiting for the fix before the commit: the wave-2 parse would wait too.
+- **One brief for the follow-ups (P12a2), with parser v4.** The number fix, the header penalty fix and the tier rules must be in before the wave-2 parse. One run measures them together.
+- **Sizes for the tier rules, on v3:** 1,032 tier-A tables have a `col_N` column, 415 have names like `c_<digits>`, 32 have a `?` inside a word. A name alone is not a reason: a `col_N` column with row numbers is harmless.
+- **Materialize the large series.** The 408-file view took 6.8 s on the first rows call. One Parquet per series with 30 or more members is simple, and the MCP server will query series often.
+- **Data-quality facts for P13**, seen in the ANOFM series: 2025-08 is published twice with the same values (two datasets); 2025-10 and 2025-11 have the same numbers. P12a2 detects both cases with a content hash.
+- **Not a bug:** the series list filter is `org`, the same name as on the other routes.
+
+## 2026-12-07 — P12a kinds, tiers, series with header drift, `_total` (Sonnet)
+
+**Done**
+- `enrich-catalog.py` (new) writes `enrich.duckdb` (`table_class`, `series`, `series_members`, `series_columns`), `review-kinds.csv` and `review-series.csv` next to `catalog.duckdb`. 4 minutes on v2 (233 s) and v3 (165 s); no network.
+- Series join tables of one organization when 60% or more of their columns match (names without diacritics, years and months; Romanian plural and article endings cut; match at 0.85, token overlap or string similarity), one sheet key and one table index, and dataset titles with 50% token overlap. `series_columns` maps each member column to the canonical name (the most frequent form; the newest member breaks a tie).
+- `api.py`: `kind`, `tier`, `series_id`, `translation_of` on tables; filters `tier=` and `kind=`; `/v1/series`, `/v1/series/{id}`, `/v1/series/{id}/rows`, `/v1/series/{id}/columns/{name}/values`; view `s_<id>` made on first use (one SELECT for each member over its Parquet file, UNION ALL BY NAME; missing column is NULL); `_totals=include|exclude|only`; `_total` shown as a system column. Without `enrich.duckdb` the API runs as before (an empty in-memory copy of the tables).
+- Explorer: tier and kind tags, the series link on the table page, `series.html` (members, columns, grid), a tier filter and a "Serii" tab on the search page, totals rows marked "total", checkbox "Ascunde rândurile de total".
+- Tests: 9 in `tests/test_enrich_catalog.py`, 23 in `tests/test_api.py`, 9 in `tests/explorer.test.mjs`; all pass.
+
+**Measured (v2, 16,538 tables)**
+- Kind x tier: data A 9,026 / B 1,733 / C 223; lookup A 637 / B 157 / C 5; layout B 1,896 / C 192; text B 36 / C 4; fragment C 2,629. Tier A 9,663 (372 MB Parquet), B 3,822 (58 MB), C 3,053 (329 MB).
+- Labels (100 tables, seed 7, stratified by format; `data/data.gov.ro/spike-p10a/labels-kinds.csv`): tuning rows 1-60: kind 54/60, tier A `yes` 26/28 (93%). Hold-out rows 61-100: kind 35/40, tier A `yes` 23/31 (74%), so **the 90% target is missed**. Hold-out failures: header taken from a data row (2), lost header cell (`col_2`, 2), damaged encoding (1), period columns (quarters) not seen as layout (1), tiny summary tables (2).
+- v3 (16,530 tables): tier A 10,192 (379 MB), B 3,271, C 3,067 (16 MB: wide sparse tables went to notes). Layout falls from 2,088 to 1,372 because `_total` replaces the totals guess.
+- Series v2: 507 series, 9,593 members, 210 cross-dataset series (6,027 members), 99.1% of members with a strong period (89 `created`), 2,148 `duplicate_period`. v3: 552 series, 10,204 members, 2,394 duplicates.
+- Join labels (30 weak joins, `labels-joins.csv`): 27 yes, 3 no (90% precision). The 3 wrong joins have scores 0.60 to 0.73.
+- Periods on the 100 labels: 92 of 92 right to the month (the labels of rows 1-60 stop at the month, rows 61-100 keep the day).
+- ANOFM: four series of 18 to 21 files each over 2024-11 to 2026-06 (`s_55` is the county table with counts and rates). API: Dolj by month, 21 rows in 25 ms.
+- API times: view build 0.15-0.2 s for 18-21 files, 1.0-1.6 s for 112-173 files, 3.7 s for 408 files; rows call 25 ms on `s_55`, 0.1 s on the 100-170 file series, 6.8 s on the 408-file series (first call after the build).
+
+**Hard**
+- 7 minutes of three full runs went to the first series rule: the same period for a whole workbook (sheets without period words), and one series for all 600 blocks of a sheet. Fixed with the table index and the sheet key (words, digits kept) in the unit key, and the sheet name first when a file has several members.
+- Garbled headers (`jude`, `popula_ie` for `județ`, `populație`) did not match until the stem kept 4 letters and the similarity ignored underscores.
+- ANOFM `numar_total_someri` has the text `" 20,406 "` in the first month, so the whole column is text in the series view. The type rule works as designed; the cause is in the parse.
+
+**Decided**
+- The hold-out is not tuned on. Cost: the 90% target stays missed; the alternative would make the measure worthless.
+- A period can be a day (`YYYY-MM-DD`) when the source text has a full date. The brief lists only year, month, quarter and semester. Cost of month only: daily files (ANRSC payments) all get `duplicate_period`.
+- BIGINT with DOUBLE gives DOUBLE and DATE with TIMESTAMP gives TIMESTAMP; any other conflict gives text. The brief says text for every conflict.
+- Tier B also holds: tables with `ambiguous_number`, columns of numbers as text with thousands separators, and tables with 5 or more date columns (kind `layout`). Tuned on rows 1-60.
+- A lookup needs 5 or more rows and a code column in the first two columns that is not a row counter.
+- Series id is a number in sorted order; it changes when the data changes. A stable id needs a hash of organization, sheet key and title key.
+- Wide tables (over 100 columns) lose the totals mark in the grid, because `_columns` does not list `_total`.
+- `labels-joins.csv` is a second file in `spike-p10a/` (the brief names only `labels-kinds.csv`).
+
+## 2026-12-07 — P10c3 parser v3 on wave 1 (Sonnet)
+
+**Done**
+- `parse-tables.py` is v3 (`PARSER_VERSION = 3`). Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v3/`; v1 and v2 are untouched. 5 new tests in `tests/test_parse_tables.py` (25 in all, all pass). `tools/compare-datapusher.py` needed no change.
+- `_total`: boolean column in every Parquet table (ANPM too). True on the last row when the old totals rule fires, and on a row whose first text cell is `total`, `total general` or `totaluri` (case, diacritics and a trailing `:` ignored). No row is removed. New catalog column `tables.total_rows`. Wave 1: 3,736 rows in 3,407 tables (the old rule alone gave 2,917 tables with `totals_row`).
+- Merged cells: a merged range that starts on a data row fills its value into the empty cells of the range below it (all columns of the range). Issue `merged_cells_filled`: 1,945 tables. Natura Tranzactiei (a48d3f4c, tables 2/0 and 2/1): rows with an empty first column 12 of 21 in v2, 0 of 21 in v3 (the brief said 15; I counted 12 in the v2 Parquet).
+- Code row as header: rule C in `merge_blocks` joins a text-only block (4 rows or fewer) to a following block that starts with a code row. `analyse_block` takes the text rows above the code row as the header (up to 3 rows) and keeps the codes in `columns.notes`. Text rows between a header and a code row now join the header too. A header of bare letters in order (`A B`) counts as a code row. With no header above, the table stays with issue `code_row_header`, penalty 0.3 and a cap of 0.5.
+- Wide sparse tables: with a header and 50 or more columns, a column with a blank header and at most one value goes to the table notes as `position: value`, then is dropped. Issue `sparse_columns_dropped`: 86 tables.
+- Wave 1, v2 against v3. Status: ok 5,712 / 5,708; no_table 41 / 45. Real format ok: xlsx 3,665 / 3,665; xls 1,324 / 1,320; ods 87 / 87; text 636 / 636. Tables 16,538 / 16,530; data rows 8,488,979 / 8,488,834. Confidence 0.9 or more 7,979 / 7,930; 0.7-0.9 3,919 / 3,862; 0.5-0.7 2,764 / 2,770; under 0.5 1,876 / 1,968. Parquet 759.8 MB / 449.5 MB. Run time 1,146 s / 1,128 s.
+- Code-row headers (Opus count script): v2 164 (all at 0.7 or more); v3 0. Letter headers (`A, B`): 4 / 4, all with `code_row_header` and confidence 0.3 in v3. Tables with 100 / 200 / 1,000 or more columns: 120 / 88 / 69 (max 16,373) in v2; 42 / 10 / 0 (max 285) in v3.
+- Labels (header first row; first and last row in brackets). Spike files re-run with the v2 code of HEAD and with v3, same result: `labels.csv` 34 of 40 (32) / 34 (32); `labels-holdout.csv` 10 of 12 (8) / 10 (8); wave-1 tuning 38 of 40 (38) / 38 (38); wave-1 hold-out 18 of 20 (17) / 18 (17). No set got worse. The same files are wrong in both versions.
+- DataPusher classes (1,475 resources), v2 / v3: same 878 / 822; DataPusher took a code row 88 / 103; wrong code page 79 / 79; ours joined an extra row 90 / 91; duplicate names 4 / 4; no table 20 / 20; other, overlap 0.5 or more 159 / 160; other, under 0.5 157 / 196.
+
+**Hard**
+- The saved `spike-v2` catalog is older than the final v2 code (it has 33 and 9 on first-and-last, the HEAD code gives 32 and 8). I compared v3 with a re-run of the HEAD code. Two files (f7726bbc, c53f7027) get a header on 2 rows in v3 (`Valoare | %` under a merged header). `labels.csv` has no `header_last` column, so the score reads them as one row. Both are real two-row headers.
+- Confidence under 0.5 grew by 92. 109 tables fell from 1.0 to 0.45: v2 took `C0 C1 ...` as the header at 1.0; v3 takes a 2 or 3 row header with a long merged super-header, so `long_header_text` fires. The v3 names are the right ones (example 01c84946: `cancer ovarian ... / panelul de teste nr. 1`). The penalty is harsh here. Not changed.
+- 4 files lose their only table (9f650f61, ab18c2ed, d1a9e2a9, e938f698): v2 gave a 2-row table at confidence 0.15 (transposed, junk). Rule C joins the header block to the code-first block, and the join has 0 data rows. Open in the backlog.
+- DataPusher "same" fell by 56: DataPusher took the code row too, and v3 now takes the real header. 15 of them are in the class "DataPusher took a code row (ours better)", 39 in "other, under 0.5".
+- The 10 tables with 200 or more columns: 4 have no header (50-70 rows, confidence 0.1 or less; the rule needs a header); 6 have a header and 179 blank-header columns that hold real values (769 rows, more than one value each).
+
+**Decided**
+- The sparse rule starts at 50 columns, not at 1. Cost of the alternative: a stray value in a normal table would leave the table, and the confidence of tables far from the target would change. Cost of the threshold: a wide table of 49 columns keeps its stray columns.
+- A merged range fills all its columns, not only the first. Cost of the alternative: a 2-column merge would fill one column and leave the other empty.
+- `_total` is in the Parquet only, not in the catalog `columns` table, and `tables.columns` does not count it. Cost of the alternative: every consumer of `columns` would count one more column; the cost now is that the API and explorer must add `_total` themselves (P12a).
+- A total row is judged on the source row, before the merged fill. Cost of the alternative: a filled category such as `Total` would mark every row of the range.
+
 ## 2026-12-07 — P12 design: MCP server for data.gov.ro (Opus)
 
 **Done**

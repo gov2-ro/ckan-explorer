@@ -64,3 +64,7 @@
 
   @media (max-width: 40em) { .search-form { flex-direction: column; align-items: stretch; } }
 }
+
+/* totals rows of the data grid */
+.total-row td { font-weight: 600; background: var(--g2-surface-alt, rgba(128, 128, 128, 0.12)); }
+.total-tag { margin-inline-end: 0.25rem; }

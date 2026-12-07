@@ -31,6 +31,10 @@ MCP_CALLS_PER_MINUTE = 120
 MCP_PARALLEL = 2
 OPS = {'gt': '>', 'lt': '<'}
 VIEW_RE = re.compile(r't_[0-9a-f_]+_s\d+_t\d+')
+SERIES_RE = re.compile(r'(?<![A-Za-z0-9_])s_(\d+)(?![A-Za-z0-9_])', re.I)
+TIERS = ('A', 'B', 'C')
+KINDS = ('data', 'lookup', 'text', 'layout', 'fragment')
+META_COLS = ('period', 'period_source', 'table_id')
 
 # ---------------------------------------------------------------- docs (/docs page)
 # The examples come from the wave-1 output (datasets active since 2025, parsed 2026-12-07).
@@ -73,9 +77,16 @@ Sort with `_sort=column` or `_sort=-column`. Page with `_limit` (1000 or less) a
 - The same answer as CSV: add `&_format=csv`, for example {link(f'/v1/tables/{SCHOOLS}/0/0/rows?judet_pj=CJ&_limit=20&_format=csv')}.
 
 **4. Query with SQL.** Open **POST /v1/sql** below, click *Try it out*, and pick an example.
-The query is one read-only `SELECT` over the table views. Limits: 1,000 rows and 10 seconds.
+The query is one read-only `SELECT` over the table views and the series views. Limits: 1,000 rows and 10 seconds.
 
-**5. Use it from an AI assistant.** The MCP endpoint `/mcp` (streamable HTTP) has four tools:
+**5. Series, kinds and tiers.** Many files are the same table for another month or year.
+A *series* joins them, one file for each period; a renamed or added column is tolerated.
+- {link('/v1/series?q=somaj')}: series about unemployment. Then `/v1/series/<id>` (files, periods, columns) and `/v1/series/<id>/rows?period__gt=2024-02&_sort=period`.
+- Each table has a `kind` (`data`, `lookup` for code lists, `text`, `layout`, `fragment`) and a `tier`: A (good), B (check the file), C (catalog only).
+  Filter with `/v1/tables?tier=A,B&kind=data`.
+- The SQL view of a series is `s_<id>`. It exists after the first call that uses the series (the first call takes longer).
+
+**6. Use it from an AI assistant.** The MCP endpoint `/mcp` (streamable HTTP) has four tools:
 `search_tables`, `describe_table`, `query_rows` and `run_sql`.
 
 ## Source and confidence
@@ -143,12 +154,16 @@ class Api:
         self.main = duckdb.connect(':memory:')
         self.main.execute("attach '%s' as cat (read_only)" % os.path.join(self.parsed, 'catalog.duckdb').replace("'", "''"))
         self._load_datasets(catalog)
+        self._attach_enrich()
         self.sql = duckdb.connect(':memory:')
         self.n_views = self._make_views()
         self._lock_sql()
         self.calls = []
         self.call_lock = threading.Lock()
         self.parallel = threading.Semaphore(MCP_PARALLEL)
+        self.view_lock = threading.Lock()
+        self.total_cache = {}          # view name -> True when the view has the column `_total` (parser v3)
+        self.series_cols = {}          # series id -> [(name, type)] of its SQL view, once the view exists
         self.startup = time.time() - t0
         log.info('ready in %.2f s: %d views', self.startup, self.n_views)
 
@@ -171,6 +186,22 @@ class Api:
         for table, rows in (('ds', d), ('dres', r)):      # one insert of column lists: executemany is slow
             m.execute('insert into %s select %s' % (table, ', '.join('unnest(?::varchar[])' for _ in rows[0])),
                       [list(c) for c in zip(*rows)])
+
+    def _attach_enrich(self):
+        """Attaches enrich.duckdb (kinds, tiers, series) read only. Without the file, an empty in-memory copy keeps the queries the same."""
+        path = os.path.join(self.parsed, 'enrich.duckdb')
+        self.enriched = os.path.isfile(path)
+        if self.enriched:
+            self.main.execute("attach '%s' as en (read_only)" % path.replace("'", "''"))
+            return
+        self.main.execute("attach ':memory:' as en")
+        for ddl in ('create table en.table_class(table_id varchar, kind varchar, tier varchar, reasons varchar[], translation_of varchar, language varchar)',
+                    'create table en.series(series_id integer, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], '
+                    'members integer, first_period varchar, last_period varchar, view varchar, weak_members integer, dup_periods integer, '
+                    'cols_added integer, cols_removed integer, cols_renamed integer, drift_examples varchar[])',
+                    'create table en.series_members(series_id integer, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean)',
+                    'create table en.series_columns(series_id integer, canonical varchar, table_id varchar, source_name varchar, score double)'):
+            self.main.execute(ddl)
 
     def _make_views(self):
         n = 0
@@ -224,9 +255,11 @@ class Api:
 
     BASE = ("select t.table_id, t.resource_id, t.sheet_index, t.sheet_name, t.table_index, t.data_rows, t.columns, t.confidence, "
             "t.issues, t.reasons, t.notes, r.package_id, r.parser_version, r.parsed_at, r.real_format, r.status, "
-            "d.name as ds_name, d.title as ds_title, d.license_title, d.org_name, d.org_title, x.url as res_url "
+            "d.name as ds_name, d.title as ds_title, d.license_title, d.org_name, d.org_title, x.url as res_url, "
+            "tc.kind, tc.tier, tc.translation_of, tc.language, tc.reasons as class_reasons, sm.series_id "
             "from cat.tables t join cat.resources r on r.resource_id=t.resource_id "
-            "left join ds d on d.id=r.package_id left join dres x on x.id=t.resource_id")
+            "left join ds d on d.id=r.package_id left join dres x on x.id=t.resource_id "
+            "left join en.table_class tc on tc.table_id=t.table_id left join en.series_members sm on sm.table_id=t.table_id")
 
     @staticmethod
     def source(t):
@@ -239,7 +272,8 @@ class Api:
         return {'table_id': t['table_id'], 'resource_id': t['resource_id'], 'sheet_index': t['sheet_index'],
                 'sheet_name': t['sheet_name'], 'table_index': t['table_index'], 'rows': t['data_rows'], 'columns': t['columns'],
                 'confidence': t['confidence'], 'dataset': t['ds_title'], 'dataset_name': t['ds_name'],
-                'organization': t['org_title'], 'organization_name': t['org_name'], 'view': view_name(t['table_id']), 'source': self.source(t)}
+                'organization': t['org_title'], 'organization_name': t['org_name'], 'view': view_name(t['table_id']), 'source': self.source(t),
+                'kind': t['kind'], 'tier': t['tier'], 'series_id': t['series_id'], 'translation_of': t['translation_of']}
 
     @staticmethod
     def page(limit, offset):
@@ -259,6 +293,8 @@ class Api:
                      "(select count(*) from cat.tables) as tables, (select max(parsed_at) from cat.resources) as parsed_at, "
                      "(select max(parser_version) from cat.resources) as parser_version")[0]
         c['views'] = self.n_views
+        c['enriched'] = self.enriched
+        c['series'] = self.cat('select count(*) as n from en.series')[0]['n']
         return c
 
     def datasets(self, q=None, org=None, limit=50, offset=0):
@@ -312,9 +348,16 @@ class Api:
                 'source': {'dataset_url': '%s/dataset/%s' % (PORTAL, r['ds_name']) if r['ds_name'] else None, 'resource_url': r['url'],
                            'licence': r['license_title'], 'parsed_at': r['parsed_at'], 'parser_version': r['parser_version']}}
 
-    def tables(self, q=None, org=None, column=None, min_confidence=None, limit=50, offset=0):
+    def tables(self, q=None, org=None, column=None, min_confidence=None, limit=50, offset=0, tier=None, kind=None):
         self.page(limit, offset)
         w, p = [], []
+        for field, value, allowed in (('tier', tier, TIERS), ('kind', kind, KINDS)):
+            if value:
+                vals = [v.strip() for v in value.split(',') if v.strip()]
+                if not vals or any(v not in allowed for v in vals):
+                    raise ApiError(400, '%s must be one or more of %s, separated by commas' % (field, ', '.join(allowed)))
+                w.append('tc.%s in (%s)' % (field, ','.join('?' * len(vals))))
+                p += vals
         if q:
             w.append("(contains(strip_accents(lower(coalesce(d.title,''))), strip_accents(lower(?))) or contains(strip_accents(lower(coalesce(t.sheet_name,''))), strip_accents(lower(?))) or exists("
                      "select 1 from cat.columns c where c.table_id=t.table_id and (contains(strip_accents(lower(c.name)), strip_accents(lower(?))) or contains(strip_accents(lower(c.source_text)), strip_accents(lower(?))))))")
@@ -353,12 +396,17 @@ class Api:
 
     def column_values(self, table_id, name, q=None, limit=50):
         self.table_row(table_id)
-        c = self.cat('select type, empty_share from cat.columns where table_id=? and name=?', [table_id, name])
-        if not c:
+        c = self.cat('select type from cat.columns where table_id=? and name=?', [table_id, name])
+        out = self._values(view_name(table_id), c[0]['type'] if c else None, name, q, limit)
+        out['table_id'] = table_id
+        return out
+
+    def _values(self, view, typ, name, q, limit):
+        if typ is None:
             raise ApiError(404, 'unknown column %s' % name)
         if not 1 <= limit <= 200:
             raise ApiError(400, 'limit must be 1..200')
-        typ, col, view = c[0]['type'], qid(name), view_name(table_id)
+        col = qid(name)
         num = typ in ('BIGINT', 'DOUBLE')
         st = self.run('select count(*), count(%s), count(distinct %s)%s from %s' % (col, col, ', min(%s), max(%s)' % (col, col) if num else '', view))[1][0]
         w, p = '%s is not null' % col, []
@@ -366,7 +414,7 @@ class Api:
             w += ' and contains(strip_accents(lower(cast(%s as varchar))), strip_accents(lower(?)))' % col
             p.append(q)
         vals = self.run('select %s as value, count(*) as n from %s where %s group by 1 order by n desc, 1 limit ?' % (col, view, w), p + [limit])[1]
-        out = {'table_id': table_id, 'column': name, 'type': typ, 'rows': st[0], 'non_null': st[1], 'distinct': st[2],
+        out = {'column': name, 'type': typ, 'rows': st[0], 'non_null': st[1], 'distinct': st[2],
                'values': [{'value': v, 'count': n} for v, n in vals]}
         if num:
             out['min'], out['max'] = st[3], st[4]
@@ -388,17 +436,42 @@ class Api:
         t = self.table_row(table_id)
         cols = self.cat('select position, source_text, name, type, empty_share from cat.columns where table_id=? order by position', [table_id])
         out = self.table_item(t)
-        out.update({'issues': t['issues'], 'reasons': t['reasons'], 'notes': t['notes'], 'column_list': cols})
+        out.update({'issues': t['issues'], 'reasons': t['reasons'], 'notes': t['notes'], 'column_list': cols,
+                    'tier_reasons': t['class_reasons'], 'language': t['language'], 'series': None})
+        if self.has_total(view_name(table_id)):        # a system column: in the rows, not in `columns`
+            cols.append({'position': None, 'source_text': 'rând de total (marcat de parser)', 'name': '_total', 'type': 'BOOLEAN', 'empty_share': None, 'system': True})
+        if t['series_id'] is not None:
+            sr = self.cat('select series_id, title, members, first_period, last_period, view from en.series where series_id=?', [t['series_id']])
+            out['series'] = sr[0] if sr else None
         return out
 
-    def rows(self, table_id, params, sort=None, limit=100, offset=0, columns=None):
+    def has_total(self, view):
+        """True when the view has the boolean column `_total` (parser v3 marks totals rows there; the catalog does not list it)."""
+        if view not in self.total_cache:
+            self.total_cache[view] = bool(self.run("select 1 from information_schema.columns where table_name = ? and column_name = '_total'", [view])[1])
+        return self.total_cache[view]
+
+    def rows(self, table_id, params, sort=None, limit=100, offset=0, columns=None, totals='include'):
         """params: list of (key, value) filter pairs; key is col, col__gt, col__lt or col__contains.
-        columns: names to return (all if None); an unknown name gives 400."""
+        columns: names to return (all if None); an unknown name gives 400. totals: include, exclude or only (the rows marked `_total`)."""
         t = self.table_row(table_id)
         cols = {c['name']: c['type'] for c in self.cat('select name, type from cat.columns where table_id=?', [table_id])}
+        out = self._rows(view_name(table_id), cols, params, sort, limit, offset, columns, totals)
+        out.update({'table_id': table_id, 'source': self.source(t)})
+        return out
+
+    def _rows(self, view, cols, params, sort, limit, offset, columns, totals='include'):
         if not 1 <= limit <= SQL_ROWS or offset < 0:
             raise ApiError(400, '_limit must be 1..%d and _offset 0 or more' % SQL_ROWS)
+        if totals not in ('include', 'exclude', 'only'):
+            raise ApiError(400, '_totals must be include, exclude or only')
         w, p = [], []
+        if self.has_total(view):
+            cols = dict(cols, _total='BOOLEAN')         # the last column of the answer
+            if totals != 'include':
+                w.append('coalesce("_total", false)' if totals == 'only' else 'not coalesce("_total", false)')
+        elif totals == 'only':
+            w.append('false')                           # no marked rows in this file
         for key, val in params:
             col, op = key, 'eq'
             if col not in cols and '__' in key:
@@ -426,17 +499,164 @@ class Api:
         order = ''
         if sort:
             parts = []
-            for s in sort.split(','):
-                col = s.lstrip('-')
+            for s_ in sort.split(','):
+                col = s_.lstrip('-')
                 if col not in cols:
                     raise ApiError(400, 'unknown sort column: %s' % col)
-                parts.append(qid(col) + (' desc' if s.startswith('-') else ''))
+                parts.append(qid(col) + (' desc' if s_.startswith('-') else ''))
             order = ' order by ' + ', '.join(parts)
-        view = view_name(table_id)
         where = ' where ' + ' and '.join(w) if w else ''
         total = self.run('select count(*) from %s%s' % (view, where), p)[1][0][0]
         names, rows, _ = self.run('select %s from %s%s%s limit ? offset ?' % (select, view, where, order), p + [limit, offset])
-        return {'table_id': table_id, 'total': total, 'limit': limit, 'offset': offset, 'columns': names, 'rows': rows, 'source': self.source(t)}
+        return {'total': total, 'limit': limit, 'offset': offset, 'columns': names, 'rows': rows}
+
+    # ---------------------------------------------------------------- series
+    def series_row(self, sid):
+        r = self.cat('select * from en.series where series_id=?', [sid])
+        if not r:
+            raise ApiError(404, 'unknown series %s' % sid)
+        return r[0]
+
+    @staticmethod
+    def series_item(r):
+        return {'series_id': r['series_id'], 'title': r['title'], 'organization': r['org_title'], 'organization_name': r['organization'],
+                'members': r['members'], 'first_period': r['first_period'], 'last_period': r['last_period'], 'columns': len(r['column_names']),
+                'view': r['view'], 'weak_period_members': r['weak_members'], 'duplicate_period_members': r['dup_periods']}
+
+    def series_list(self, q=None, org=None, limit=50, offset=0):
+        self.page(limit, offset)
+        w, p = [], []
+        if q:
+            w.append("(contains(strip_accents(lower(s.title)), strip_accents(lower(?))) or contains(strip_accents(lower(s.signature)), strip_accents(lower(?))))")
+            p += [q, q]
+        if org:
+            w.append("(s.organization = ? or contains(strip_accents(lower(coalesce(s.org_title,''))), strip_accents(lower(?))))")
+            p += [org, org]
+        where = ' where ' + ' and '.join(w) if w else ''
+        total = self.cat('select count(*) as n from en.series s' + where, p)[0]['n']
+        rows = self.cat('select * from en.series s' + where + ' order by s.members desc, s.series_id limit ? offset ?', p + [limit, offset])
+        return {'total': total, 'limit': limit, 'offset': offset, 'items': [self.series_item(r) for r in rows]}
+
+    def series_members(self, sid):
+        return self.cat('select m.table_id, m.period, m.period_source, m.issues, t.data_rows as rows, t.confidence, t.sheet_name, '
+                        'x.name as resource_name, d.title as dataset, d.name as dataset_name '
+                        'from en.series_members m join cat.tables t on t.table_id=m.table_id join cat.resources r on r.resource_id=t.resource_id '
+                        'left join dres x on x.id=t.resource_id left join ds d on d.id=r.package_id '
+                        'where m.series_id=? order by m.period nulls last, m.table_id', [sid])
+
+    def series_source(self, sid, members=None):
+        members = members if members is not None else self.series_members(sid)
+        urls = []
+        for m in members:
+            if m['dataset_name'] and m['dataset_name'] not in urls:
+                urls.append(m['dataset_name'])
+        lic = self.cat('select distinct d.license_title as l from en.series_members m join cat.tables t on t.table_id=m.table_id '
+                       'join cat.resources r on r.resource_id=t.resource_id join ds d on d.id=r.package_id where m.series_id=?', [sid])
+        return {'dataset_urls': ['%s/dataset/%s' % (PORTAL, n) for n in urls[:50]], 'datasets': len(urls),
+                'licences': sorted(x['l'] for x in lic if x['l']), 'members': len(members)}
+
+    def series(self, sid):
+        r = self.series_row(sid)
+        _, cols = self.series_view(sid)
+        mem = self.series_members(sid)
+        out = self.series_item(r)
+        out.update({'signature': r['signature'], 'columns_added': r['cols_added'], 'columns_removed': r['cols_removed'],
+                    'columns_renamed': r['cols_renamed'], 'drift_examples': r['drift_examples'],
+                    'column_list': [{'position': i, 'name': n, 'type': t, **({'system': True} if n == '_total' else {})} for i, (n, t) in enumerate(cols, 1)],
+                    'members_list': mem, 'source': self.series_source(sid, mem)})
+        return out
+
+    @staticmethod
+    def unify_types(types):
+        t = set(types)
+        if len(t) == 1:
+            return t.pop()
+        if t == {'BIGINT', 'DOUBLE'}:
+            return 'DOUBLE'
+        if t == {'DATE', 'TIMESTAMP'}:
+            return 'TIMESTAMP'
+        return 'VARCHAR'
+
+    def series_view(self, sid):
+        """Creates the view s_<id> on first use (under a lock). Returns (view name, [(column, type)]) of the view.
+        Each member is one SELECT over its Parquet file: its columns get the canonical names (a column that the member lacks is NULL;
+        a column whose type differs between members gets the widest type, else text); the SELECTs are joined by UNION ALL BY NAME."""
+        name = 's_%d' % sid
+        if sid in self.series_cols:
+            return name, self.series_cols[sid]
+        with self.view_lock:
+            if sid in self.series_cols:
+                return name, self.series_cols[sid]
+            s = self.series_row(sid)
+            mem = self.cat('select m.table_id, m.period, m.period_source, m.has_total, t.parquet_path from en.series_members m join cat.tables t on t.table_id=m.table_id '
+                           'where m.series_id=? order by m.period nulls last, m.table_id', [sid])
+            src = {}
+            for c in self.cat('select canonical, table_id, source_name from en.series_columns where series_id=?', [sid]):
+                src.setdefault(c['table_id'], {})[c['canonical']] = c['source_name']
+            types = {}
+            for c in self.cat('select table_id, name, type from cat.columns where table_id in (select table_id from en.series_members where series_id=?)', [sid]):
+                types[(c['table_id'], c['name'])] = c['type']
+            canon = []
+            for c in self.cat('select distinct canonical from en.series_columns where series_id=?', [sid]):
+                canon.append(c['canonical'])
+            order = {n: i for i, n in enumerate(s['column_names'])}
+            canon.sort(key=lambda n: order.get(n, 10 ** 6))
+            resolved = {}
+            for c in canon:
+                ts = [types[(m['table_id'], src[m['table_id']][c])] for m in mem if src.get(m['table_id'], {}).get(c)]
+                resolved[c] = self.unify_types(ts) if ts else 'VARCHAR'
+            alias = lambda c: c + '_data' if c in META_COLS else c
+            any_total = any(m['has_total'] for m in mem)
+            parts = []
+            for m in mem:
+                full = os.path.realpath(os.path.join(self.parsed, m['parquet_path']))
+                if not full.startswith(os.path.realpath(self.tables_dir) + os.sep) or not os.path.isfile(full):
+                    log.warning('series %s: skip member %s, parquet missing or outside tables/', sid, m['table_id'])
+                    continue
+                lit = lambda v: "'%s'" % str(v).replace("'", "''")
+                sel = ["%s as period" % (lit(m['period']) if m['period'] else 'cast(null as varchar)'),
+                       "%s as period_source" % lit(m['period_source'] or ''), "%s as table_id" % lit(m['table_id'])]
+                for c in canon:
+                    sname = src.get(m['table_id'], {}).get(c)
+                    if sname is None:
+                        sel.append('cast(null as %s) as %s' % (resolved[c], qid(alias(c))))
+                    elif types[(m['table_id'], sname)] == resolved[c]:
+                        sel.append('%s as %s' % (qid(sname), qid(alias(c))))
+                    else:
+                        sel.append('cast(%s as %s) as %s' % (qid(sname), resolved[c], qid(alias(c))))
+                if any_total:
+                    sel.append('"_total"' if m['has_total'] else 'false as "_total"')
+                parts.append("select %s from read_parquet('%s')" % (', '.join(sel), full.replace("'", "''")))
+            if not parts:
+                raise ApiError(404, 'series %s has no readable member' % sid)
+            cur = self.sql.cursor()
+            try:
+                t0 = time.time()
+                cur.execute('create or replace view %s as %s' % (name, ' union all by name '.join(parts)))
+                log.info('view %s: %d members, %d columns in %.2f s', name, len(parts), len(canon), time.time() - t0)
+            except duckdb.Error as e:
+                raise ApiError(500, 'cannot build the series view: %s' % str(e).split('\n')[0])
+            finally:
+                cur.close()
+            cols = [('period', 'VARCHAR'), ('period_source', 'VARCHAR'), ('table_id', 'VARCHAR')] + [(alias(c), resolved[c]) for c in canon]
+            if any_total:
+                cols.append(('_total', 'BOOLEAN'))
+            self.total_cache[name] = any_total
+            self.series_cols[sid] = cols
+        return name, cols
+
+    def series_rows(self, sid, params, sort=None, limit=100, offset=0, columns=None, totals='include'):
+        s = self.series_row(sid)
+        view, cols = self.series_view(sid)
+        out = self._rows(view, dict(cols), params, sort, limit, offset, columns, totals)
+        out.update({'series_id': sid, 'title': s['title'], 'source': self.series_source(sid)})
+        return out
+
+    def series_values(self, sid, name, q=None, limit=50):
+        view, cols = self.series_view(sid)
+        out = self._values(view, dict(cols).get(name), name, q, limit)
+        out['series_id'] = sid
+        return out
 
     def run_sql(self, sql):
         sql = (sql or '').strip().rstrip(';')
@@ -448,6 +668,10 @@ class Api:
             raise ApiError(400, 'send exactly one statement')
         if stmts[0].type != duckdb.StatementType.SELECT:
             raise ApiError(400, 'only SELECT or WITH ... SELECT is allowed')
+        sids = sorted({int(x) for x in SERIES_RE.findall(sql)})
+        for sid in sids:                   # the view of a series exists after its first use
+            if self.cat('select 1 as x from en.series where series_id=?', [sid]):
+                self.series_view(sid)
         names, rows, trunc = self.run(sql, (), SQL_ROWS)
         tids = []
         for v in sorted(set(VIEW_RE.findall(sql))):
@@ -458,6 +682,9 @@ class Api:
             r = self.cat(self.BASE + ' where t.table_id=?', [tid])
             if r:
                 src.append(dict(self.source(r[0]), table_id=tid))
+        for sid in sids:
+            if sid in self.series_cols:
+                src.append(dict(self.series_source(sid), series_id=sid))
         return {'columns': names, 'rows': rows, 'row_limit': SQL_ROWS, 'truncated': trunc, 'source': src}
 
 
@@ -607,8 +834,12 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
                                                        siruta=('SIRUTA (locality code)', 'cod_siruta_unitate'))),
                min_confidence: float = Query(None, ge=0, le=1, description='Keep tables at this confidence or more.',
                                              openapi_examples=ex(good=('Good tables only (clear the field for all)', 0.9))),
+               tier: str = Query(None, description='Quality tier: A (good), B (check the file), C (catalog only). A comma list is allowed: `A,B`.',
+                                 openapi_examples=ex(none=('Any tier', ''), a=('Tier A only', 'A'), ab=('Tiers A and B', 'A,B'))),
+               kind: str = Query(None, description='Kind of table: data, lookup (code list), text, layout or fragment. A comma list is allowed.',
+                                 openapi_examples=ex(none=('Any kind', ''), data=('Data tables', 'data'), lookup=('Code lists', 'lookup'))),
                limit: int = 50, offset: int = 0):
-        return api.tables(q or None, org or None, column or None, min_confidence, limit, offset)
+        return api.tables(q or None, org or None, column or None, min_confidence, limit, offset, tier or None, kind or None)
 
     @app.get('/v1/tables/{rid}/{sheet}/{table}', tags=['2. Describe'], summary='One table: columns, confidence, issues, SQL view name')
     def table(rid: str = RID, sheet: int = SHEET, table: int = TABLE):
@@ -642,6 +873,8 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
              limit: int = Query(100, alias='_limit', description='Rows per page, 1000 or less.'),
              offset: int = Query(0, alias='_offset'),
              fmt: str = Query('json', alias='_format', pattern='^(json|csv)$'),
+             totals: str = Query('include', alias='_totals', pattern='^(include|exclude|only)$',
+                                 description='Rows that the parser marked as totals (the column `_total`): `include` (default), `exclude` or `only`.'),
              columns: str = Query(None, alias='_columns', description='Comma-separated column names to return. Default: all columns.',
                                   openapi_examples=ex(none=('All columns', ''), some=('Schools: three columns', 'judet_pj,denumire_lunga_unitate,mediu_loc_unitate')))):
         """Filters are extra query parameters, so the form below cannot show them. Type them in the URL:
@@ -650,7 +883,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
         The column names are in the table description."""
         sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
-        out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None)
+        out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None, totals)
         if fmt == 'json':
             return out
         buf = io.StringIO()
@@ -663,6 +896,57 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
                                  'X-Licence': s['licence'] or '', 'X-Parsed-At': s['parsed_at'] or '',
                                  'X-Parser-Version': str(s['parser_version']), 'X-Confidence': str(s['confidence']),
                                  'X-Total-Rows': str(out['total'])})
+
+
+    SID = Path(description='Series id, from the series search. A series is one table over many files: one file for each month, quarter or year.',
+               openapi_examples=ex(first=('First series', 1)))
+
+    @app.get('/v1/series', tags=['1. Find'], summary='Search series: the same table published again for each period')
+    def series_list(q: str = Query(None, description='Words in the series title or in a column name.',
+                                   openapi_examples=ex(unemployment=('Unemployment', 'somaj'), payments=('Payments', 'plati'))),
+                    org: str = Query(None, description='Organization slug, or a part of its name.'),
+                    limit: int = 50, offset: int = 0):
+        """A series joins the files of one organization that have the same columns (a renamed or added column is tolerated), one file for each period.
+        The series with the most files come first. Example: `/v1/series?q=somaj`."""
+        return api.series_list(q or None, org or None, limit, offset)
+
+    @app.get('/v1/series/{sid}', tags=['2. Describe'], summary='One series: members with periods, columns, SQL view name')
+    def series(sid: int = SID):
+        """`members_list` has one row for each file, with its period and where the period came from (`period_source`:
+        `resource_name`, `dataset_title`, `sheet_name`, `file_name` or `created`; `created` is a weak guess). The issue `duplicate_period`
+        marks two members with the same period. The view `s_<id>` has the columns `period`, `period_source`, `table_id` and the data columns.
+        A column that two members type differently has the widest type, else text. Example: `/v1/series/1`."""
+        return api.series(sid)
+
+    @app.get('/v1/series/{sid}/columns/{name}/values', tags=['2. Describe'], summary='Values of one column over the whole series')
+    def series_values(sid: int = SID, name: str = Path(description='Column name, from the series description.', openapi_examples=ex(period=('Period', 'period'))),
+                      q: str = Query(None, description='Keep the values that contain these letters.'),
+                      limit: int = Query(50, description='Values to return, 200 or less.')):
+        return api.series_values(sid, name, q or None, limit)
+
+    @app.get('/v1/series/{sid}/rows', tags=['3. Data'], summary='Rows of a series, with filters, sort and paging')
+    def series_rows(request: Request, sid: int = SID,
+                    sort: str = Query(None, alias='_sort', description='A column name; a leading "-" sorts high to low.',
+                                      openapi_examples=ex(none=('Source order', ''), period=('Latest period first', '-period'))),
+                    limit: int = Query(100, alias='_limit', description='Rows per page, 1000 or less.'),
+                    offset: int = Query(0, alias='_offset'),
+                    fmt: str = Query('json', alias='_format', pattern='^(json|csv)$'),
+                    totals: str = Query('include', alias='_totals', pattern='^(include|exclude|only)$',
+                                        description='Rows that the parser marked as totals (the column `_total`): `include` (default), `exclude` or `only`.'),
+                    columns: str = Query(None, alias='_columns', description='Comma-separated column names to return. Default: all columns.')):
+        """The same filters as the rows of one table: `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`.
+        The column `period` takes a range: `period__gt=2024-02&period__lt=2024-07` (both bounds are exclusive; periods are text like
+        `2024-03`, `2024-Q2`, `2024-S1` or `2024`). Example: `/v1/series/1/rows?period__gt=2024-02&_sort=period`."""
+        sort = sort or None
+        pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
+        out = api.series_rows(sid, pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None, totals)
+        if fmt == 'json':
+            return out
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(out['columns'])
+        w.writerows(out['rows'])
+        return Response(buf.getvalue(), media_type='text/csv; charset=utf-8', headers={'X-Total-Rows': str(out['total']), 'X-Series-Id': str(sid)})
 
     @app.get('/v1/columns', tags=['1. Find'], summary='Search columns across all tables')
     def columns(q: str = Query(None, description='A part of the column name or of the header text in the file.',

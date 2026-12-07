@@ -4,7 +4,7 @@ export const PAGE_SIZE = 100;
 export const MAX_COLS = 100;          // the grid shows this many columns at most
 export const OPS = ['eq', 'gt', 'lt', 'contains'];
 const SUFFIX = { eq: '', gt: '__gt', lt: '__lt', contains: '__contains' };
-const TABS = ['date', 'coloane', 'api', 'sql'];
+const TABS = ['date', 'fisiere', 'coloane', 'api', 'sql'];
 
 // ---------------------------------------------------------------- table page state
 // URL: ?id=<rid>/<sheet>/<table>&col=v&col__gt=v&_sort=-col&_offset=100&_tab=coloane
@@ -19,6 +19,7 @@ export function parseTableQuery(search) {
     if (k === '_sort') { st.sort = v; continue; }
     if (k === '_offset') { const n = parseInt(v, 10); st.offset = n > 0 ? n : 0; continue; }
     if (k === '_tab') { st.tab = TABS.includes(v) ? v : 'date'; continue; }
+    if (k === '_totals') { if (v === 'exclude') st.totals = 'exclude'; continue; }       // "Ascunde rândurile de total"; absent means include
     if (k.startsWith('_')) continue;
     let col = k, op = 'eq';
     for (const o of ['gt', 'lt', 'contains']) {
@@ -35,6 +36,7 @@ export function buildTableQuery(st) {
   if (st.sort) p.append('_sort', st.sort);
   if (st.offset > 0) p.append('_offset', String(st.offset));
   if (st.tab && st.tab !== 'date') p.append('_tab', st.tab);
+  if (st.totals === 'exclude') p.append('_totals', 'exclude');
   const rest = p.toString();
   return `id=${encodeURIComponent(st.id).replace(/%2F/g, '/')}${rest ? '&' + rest : ''}`;     // keep the slashes of the table id readable
 }
@@ -54,20 +56,56 @@ export function columnsParam(cols, max = MAX_COLS) {
   return cols.length > max ? [['_columns', cols.slice(0, max).map((c) => c.name).join(',')]] : [];
 }
 
-export function rowsUrl(st, extra = []) {
+// kind: 'tables' (st.id is <rid>/<sheet>/<table>) or 'series' (st.id is the series number)
+export function rowsUrl(st, extra = [], kind = 'tables') {
   const p = new URLSearchParams(filtersToParams(st.filters));
   if (st.sort) p.set('_sort', st.sort);
+  if (st.totals === 'exclude') p.set('_totals', 'exclude');
   for (const [k, v] of extra) p.set(k, v);
   const q = p.toString();
-  return `/v1/tables/${st.id}/rows${q ? '?' + q : ''}`;
+  return `/v1/${kind}/${st.id}/rows${q ? '?' + q : ''}`;
+}
+
+// ---------------------------------------------------------------- tiers, kinds, series
+export const TIER_CHOICES = ['AB', 'A', 'ABC'];       // the tier filter of the search page; AB is the default
+export const TIER_LABEL = { AB: 'A și B (implicit)', A: 'Doar A (sigure)', ABC: 'Toate (A, B, C)' };
+
+// "AB" gives "A,B" for the API parameter `tier`.
+export function tierParam(choice) { return choice.split('').join(','); }
+
+export function tierInfo(tier) {
+  if (tier === 'A') return { tone: 'success', word: 'nivel A: sigur' };
+  if (tier === 'B') return { tone: 'warning', word: 'nivel B: de verificat' };
+  if (tier === 'C') return { tone: 'warning', word: 'nivel C: doar în catalog' };
+  return null;
+}
+
+export const KIND_TEXT = { data: 'date', lookup: 'listă de coduri', text: 'text', layout: 'raport', fragment: 'fragment' };
+export function kindText(kind) {
+  return Object.prototype.hasOwnProperty.call(KIND_TEXT, kind) ? KIND_TEXT[kind] : '';
+}
+
+export const PERIOD_SOURCE_TEXT = {
+  resource_name: 'numele fișierului din portal', dataset_title: 'titlul setului', sheet_name: 'numele foii',
+  file_name: 'numele fișierului descărcat', created: 'data încărcării (nesigur)',
+};
+export function periodSourceText(src) {
+  return Object.prototype.hasOwnProperty.call(PERIOD_SOURCE_TEXT, src) ? PERIOD_SOURCE_TEXT[src] : String(src || '');
+}
+
+// "Seria: 12 fișiere, 2024-01 – 2024-12"
+export function seriesLine(s) {
+  const range = !s.first_period ? '' : s.first_period === s.last_period ? s.first_period : `${s.first_period} – ${s.last_period}`;
+  return `Seria: ${plural(s.members, 'fișier', 'fișiere')}${range ? ', ' + range : ''}`;
 }
 
 // ---------------------------------------------------------------- search page state
 export function parseSearchQuery(search) {
   const p = new URLSearchParams(search);
-  const tab = ['seturi', 'tabele', 'coloane'].includes(p.get('tab')) ? p.get('tab') : 'seturi';
+  const tab = ['seturi', 'tabele', 'serii', 'coloane'].includes(p.get('tab')) ? p.get('tab') : 'seturi';
   const off = parseInt(p.get('offset') || '0', 10);
-  return { q: p.get('q') || '', tab, org: p.get('org') || '', col: p.get('col') || '', safe: p.get('sigur') === '1', offset: off > 0 ? off : 0 };
+  const tier = TIER_CHOICES.includes(p.get('nivel')) ? p.get('nivel') : 'AB';
+  return { q: p.get('q') || '', tab, org: p.get('org') || '', col: p.get('col') || '', tier, offset: off > 0 ? off : 0 };
 }
 
 export function buildSearchQuery(st) {
@@ -76,7 +114,7 @@ export function buildSearchQuery(st) {
   if (st.tab && st.tab !== 'seturi') p.set('tab', st.tab);
   if (st.org) p.set('org', st.org);
   if (st.col) p.set('col', st.col);
-  if (st.safe) p.set('sigur', '1');
+  if (st.tier && st.tier !== 'AB') p.set('nivel', st.tier);
   if (st.offset > 0) p.set('offset', String(st.offset));
   return p.toString();
 }

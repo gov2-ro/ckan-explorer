@@ -1,21 +1,24 @@
 import { el, clear, getJson, showError, navLink, debounce, copyText } from './dom.js';
 import {
   PAGE_SIZE, MAX_COLS, columnsParam, fmtInt, parseTableQuery, buildTableQuery, rowsUrl, columnKind, fmtCell, safeHttps,
-  confidenceInfo, issueText, citation,
+  confidenceInfo, issueText, citation, tierInfo, kindText, seriesLine, periodSourceText,
 } from './state.js';
 import { addRecent } from './recent.js';
 import { cellNode } from './grid.js';
 
 const $ = (id) => document.getElementById(id);
-const TAB_LABEL = [['date', 'Date'], ['coloane', 'Coloane'], ['api', 'API'], ['sql', 'SQL']];
+const SERIES = location.pathname === '/series.html';      // the same page code shows a series: st.id is the series number
+const TAB_LABEL = [['date', 'Date'], ...(SERIES ? [['fisiere', 'Fișiere']] : []), ['coloane', 'Coloane'], ['api', 'API'], ['sql', 'SQL']];
+const KIND = SERIES ? 'series' : 'tables';
+const base = () => `/v1/${KIND}/${st.id}`;
 const MAX_SELECT = 30;                     // a value list of this size or smaller becomes a <select>
 let st = parseTableQuery(location.search);
-let meta = null, resource = null, cols = [], shown = [];       // shown: the columns of the grid (at most MAX_COLS)
+let meta = null, resource = null, cols = [], shown = [], hasTotal = false;       // shown: the columns of the grid (at most MAX_COLS)
 let seq = 0;
 const valuesCache = new Map();             // column name -> promise of the values answer
 let grid = null;                           // handles of the data grid (see buildGrid)
 
-const url = (s) => `/table.html?${buildTableQuery(s)}`;
+const url = (s) => `/${SERIES ? 'series' : 'table'}.html?${buildTableQuery(s)}`;
 
 function go(next, push = true) {
   const tabChanged = next.tab !== undefined && next.tab !== st.tab;
@@ -27,12 +30,31 @@ function go(next, push = true) {
 
 // ---------------------------------------------------------------- header
 function crumbs() {
+  if (SERIES) {
+    const items = [el('li', null, el('a', { class: 'g2-link-quiet', href: '/', text: 'Acasă' }))];
+    if (meta.organization_name) items.push(el('li', null, el('a', { class: 'g2-link-quiet', href: `/?org=${encodeURIComponent(meta.organization_name)}`, text: meta.organization || meta.organization_name })));
+    items.push(el('li', { 'aria-current': 'page', text: 'Serie' }));
+    clear($('crumbs'), items);
+    return;
+  }
   const items = [el('li', null, el('a', { class: 'g2-link-quiet', href: '/', text: 'Acasă' }))];
   if (meta.organization_name) items.push(el('li', null, el('a', { class: 'g2-link-quiet', href: `/?org=${encodeURIComponent(meta.organization_name)}`, text: meta.organization || meta.organization_name })));
   if (meta.dataset_name) items.push(el('li', null, el('a', { class: 'g2-link-quiet', href: `/dataset.html?name=${encodeURIComponent(meta.dataset_name)}`, text: meta.dataset || meta.dataset_name })));
   if (resource) items.push(el('li', null, el('a', { class: 'g2-link-quiet', href: `/dataset.html?name=${encodeURIComponent(meta.dataset_name)}#${meta.resource_id}`, text: resource.name || meta.resource_id })));
   items.push(el('li', { 'aria-current': 'page', text: meta.sheet_name || `foaia ${meta.sheet_index + 1}` }));
   clear($('crumbs'), items);
+}
+
+function seriesSourceBlock() {
+  const s = meta.source || {};
+  const links = (s.dataset_urls || []).map((u) => safeHttps(u)).filter(Boolean);
+  return el('section', { 'aria-labelledby': 'src-h' },
+    el('h2', { class: 'g2-heading-item', id: 'src-h', text: 'Sursa' }),
+    el('dl', { class: 'g2-summary-list' },
+      el('div', null, el('dt', { text: 'Seturi de date' }), el('dd', { text: fmtInt(s.datasets || 0) })),
+      el('div', null, el('dt', { text: 'Licență' }), el('dd', { text: (s.licences || []).join(', ') || '—' }))),
+    links.length ? el('details', { class: 'notes-box' }, el('summary', { text: links.length < (s.datasets || 0) ? `Seturile de date pe data.gov.ro (primele ${links.length})` : links.length === 1 ? 'Setul de date pe data.gov.ro' : 'Seturile de date pe data.gov.ro' }),
+      el('ul', { class: 'plain' }, links.map((u) => el('li', null, el('a', { href: u, rel: 'noopener noreferrer', text: u }))))) : null);
 }
 
 function sourceBlock() {
@@ -56,13 +78,38 @@ function sourceBlock() {
     btn, note);
 }
 
+function renderSeriesHead() {
+  const d = meta.drift_examples || [];
+  const kids = [
+    el('h1', { class: 'g2-heading-page', text: meta.title || `Seria ${st.id}` }),
+    el('p', null, `${seriesLine(meta)}. ${fmtInt(meta.rows)} rânduri × ${fmtInt(meta.columns)} coloane. `,
+      el('strong', { class: 'g2-tag', 'data-tone': 'success', text: 'serie' })),
+    el('p', { class: 'g2-text-meta', text: 'O serie este același tabel, publicat din nou pentru fiecare perioadă. Coloana „period” spune perioada fiecărui rând.' }),
+  ];
+  if (meta.duplicate_period_members) kids.push(el('div', { class: 'g2-notice', role: 'region', 'aria-labelledby': 'warn-h' },
+    el('h2', { id: 'warn-h', text: 'Perioade care se repetă' }),
+    el('p', { text: `${fmtInt(meta.duplicate_period_members)} fișiere au aceeași perioadă ca alt fișier. Verifică lista de fișiere.` })));
+  if (meta.weak_period_members) kids.push(el('p', { class: 'g2-text-meta', text: `${fmtInt(meta.weak_period_members)} fișiere au perioada luată din data încărcării (nesigur).` }));
+  if (meta.columns_added || meta.columns_removed || meta.columns_renamed) {
+    kids.push(el('details', { class: 'notes-box' }, el('summary', { text: `Antetul s-a schimbat: ${meta.columns_added} coloane adăugate, ${meta.columns_removed} scoase, ${meta.columns_renamed} redenumite` }),
+      el('ul', { class: 'plain' }, d.map((x) => el('li', { text: x })))));
+  }
+  kids.push(seriesSourceBlock());
+  clear($('head'), kids);
+}
+
 function renderHead() {
+  if (SERIES) return renderSeriesHead();
   const c = confidenceInfo(meta.confidence);
   const issues = (meta.issues || []);
   const kids = [
     el('h1', { class: 'g2-heading-page', text: `${meta.dataset || meta.table_id}${meta.sheet_name ? ' · ' + meta.sheet_name : ''}` }),
-    el('p', null, `${fmtInt(meta.rows)} rânduri × ${fmtInt(meta.columns)} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${meta.confidence.toFixed(2)})` })),
+    el('p', null, `${fmtInt(meta.rows)} rânduri × ${fmtInt(meta.columns)} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${meta.confidence.toFixed(2)})` }),
+      ' ', tierInfo(meta.tier) ? el('strong', { class: 'g2-tag', 'data-tone': tierInfo(meta.tier).tone, text: tierInfo(meta.tier).word }) : null,
+      ' ', kindText(meta.kind) ? el('strong', { class: 'g2-tag', text: kindText(meta.kind) }) : null),
   ];
+  if (meta.series) kids.push(el('p', null, el('a', { href: `/series.html?id=${meta.series.series_id}`, text: seriesLine(meta.series) }), ' (același tabel în alte perioade)'));
+  if (meta.translation_of) kids.push(el('p', null, 'Traducere în engleză a ', el('a', { href: `/table.html?id=${meta.translation_of}`, text: 'tabelului în română' }), '.'));
   if (meta.confidence < 0.7) {
     kids.push(el('div', { class: 'g2-notice', role: 'region', 'aria-labelledby': 'warn-h' },
       el('h2', { id: 'warn-h', text: 'Verifică tabelul în fișierul sursă' }),
@@ -83,11 +130,25 @@ function renderPanel() {
   grid = null;
   seq++;
   const p = $('panel');
+  if (st.tab === 'fisiere' && SERIES) return clear(p, membersPanel());
   if (st.tab === 'coloane') return clear(p, columnsPanel());
   if (st.tab === 'api') return clear(p, apiPanel());
   if (st.tab === 'sql') return clear(p, sqlPanel());
   buildGrid(p);
   refreshData();
+}
+
+function membersPanel() {
+  const rows = meta.members_list || [];
+  return el('div', { class: 'g2-table-wrap', role: 'region', 'aria-label': 'Fișierele seriei', tabindex: '0' },
+    el('table', { class: 'g2-table' }, el('caption', { class: 'sr-only', text: 'Fișierele seriei, cu perioada fiecăruia' }),
+      el('thead', null, el('tr', null, ['Perioada', 'De unde vine perioada', 'Set de date', 'Fișier', 'Foaie', 'Rânduri', 'Probleme'].map((h) => el('th', { scope: 'col', text: h })))),
+      el('tbody', null, rows.map((m) => el('tr', null,
+        el('td', { class: 'g2-mono', text: m.period || '—' }), el('td', { text: periodSourceText(m.period_source) }),
+        el('td', { text: m.dataset || '' }),
+        el('td', null, el('a', { href: `/table.html?id=${m.table_id}`, text: m.resource_name || m.table_id })),
+        el('td', { text: m.sheet_name || '' }), el('td', { class: 'g2-cell-num', text: fmtInt(m.rows) }),
+        el('td', { text: (m.issues || []).map((i) => (i === 'duplicate_period' ? 'perioadă repetată' : i === 'no_period' ? 'fără perioadă' : i)).join(', ') }))))));
 }
 
 function columnsPanel() {
@@ -96,21 +157,21 @@ function columnsPanel() {
       el('thead', null, el('tr', null, ['Poziție', 'Antet din fișier', 'Nume SQL', 'Tip', 'Celule goale'].map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', null, cols.map((c) => el('tr', null,
         el('td', { class: 'g2-cell-num', text: c.position }), el('td', { text: c.source_text || '' }), el('td', { class: 'g2-mono', text: c.name }),
-        el('td', { text: c.type }), el('td', { class: 'g2-cell-num', text: `${(c.empty_share * 100).toFixed(1)}%` }))))));
+        el('td', { text: c.type }), el('td', { class: 'g2-cell-num', text: c.empty_share == null ? '' : `${(c.empty_share * 100).toFixed(1)}%` }))))));
 }
 
 function absolute(path) { return location.origin + path; }
 
 function apiPanel() {
-  const rows = rowsUrl(st, [['_limit', '100']]);
+  const rows = rowsUrl(st, [['_limit', '100']], KIND);
   const row = (label, path) => el('div', null, el('dt', { text: label }), el('dd', null, el('a', { class: 'g2-mono', href: path, text: absolute(path) })));
   const first = cols[0] ? cols[0].name : '';
   return el('div', null,
     el('dl', { class: 'g2-summary-list' },
-      row('Descrierea tabelului', `/v1/tables/${st.id}`),
+      row(SERIES ? 'Descrierea seriei' : 'Descrierea tabelului', base()),
       row('Rânduri (cu filtrele curente)', rows),
-      row('Rânduri în format CSV', rowsUrl(st, [['_format', 'csv'], ['_limit', '1000']])),
-      first ? row('Valorile unei coloane', `/v1/tables/${st.id}/columns/${encodeURIComponent(first)}/values?limit=20`) : null,
+      row('Rânduri în format CSV', rowsUrl(st, [['_format', 'csv'], ['_limit', '1000']], KIND)),
+      first ? row('Valorile unei coloane', `${base()}/columns/${encodeURIComponent(first)}/values?limit=20`) : null,
       el('div', null, el('dt', { text: 'Nume de vizualizare SQL' }), el('dd', { class: 'g2-mono', text: meta.view }))),
     el('p', null, 'Documentația completă: ', el('a', { href: '/docs', text: '/docs' }), '. Punctul pentru asistenți AI (MCP): ', el('span', { class: 'g2-mono', text: absolute('/mcp') }), '.'));
 }
@@ -118,11 +179,18 @@ function apiPanel() {
 function sqlPanel() {
   const q = `select * from ${meta.view} limit 100`;
   return el('div', null,
-    el('p', null, 'Numele de vizualizare al tabelului este ', el('span', { class: 'g2-mono', text: meta.view }), '.'),
+    el('p', null, SERIES ? 'Numele de vizualizare al seriei este ' : 'Numele de vizualizare al tabelului este ', el('span', { class: 'g2-mono', text: meta.view }), '.'),
     el('p', null, el('a', { class: 'g2-btn', href: `/sql.html?q=${encodeURIComponent(q)}`, text: 'Deschide în pagina SQL' })));
 }
 
 // ---------------------------------------------------------------- data grid
+// The system column `_total` (true on a totals row) is not a grid column: it marks a row.
+function setColumns(list) {
+  cols = list.filter((c) => !c.system);
+  hasTotal = list.some((c) => c.name === '_total');
+  shown = cols.slice(0, MAX_COLS);
+}
+
 function labelOf(c) { return c.source_text || c.name; }
 
 function buildGrid(p) {
@@ -199,7 +267,7 @@ function makeFilter(c) {
   const draw = (...kids) => { clear(node, kids); };
 
   async function loadValues() {
-    if (!valuesCache.has(name)) valuesCache.set(name, getJson(`/v1/tables/${st.id}/columns/${encodeURIComponent(name)}/values?limit=${MAX_SELECT}`).catch(() => null));
+    if (!valuesCache.has(name)) valuesCache.set(name, getJson(`${base()}/columns/${encodeURIComponent(name)}/values?limit=${MAX_SELECT}`).catch(() => null));
     const r = await valuesCache.get(name);
     if (!r || r.distinct > MAX_SELECT || !input || input.value !== '' || select) return;
     const hadFocus = document.activeElement === input;
@@ -259,12 +327,16 @@ function dateFilter(c, node, aria) {
 async function refreshData() {
   const mine = ++seq, g = grid;
   for (const [name, th] of g.ths) th.setAttribute('aria-sort', st.sort === name ? 'ascending' : st.sort === `-${name}` ? 'descending' : 'none');
-  const csv = rowsUrl(st, [['_format', 'csv'], ['_limit', '1000']]);
-  const api = rowsUrl(st, [['_limit', String(PAGE_SIZE)], ['_offset', String(st.offset)], ...columnsParam(cols)]);     // the CSV link keeps all columns
+  const csv = rowsUrl(st, [['_format', 'csv'], ['_limit', '1000']], KIND);
+  const api = rowsUrl(st, [['_limit', String(PAGE_SIZE)], ['_offset', String(st.offset)], ...columnsParam(cols)], KIND);     // the CSV link keeps all columns
   const copyBtn = el('button', { class: 'g2-btn g2-secondary', type: 'button', text: 'Copiază URL-ul API' });
   const msg = el('span', { class: 'g2-text-meta', role: 'status' });
   copyBtn.addEventListener('click', async () => { msg.textContent = (await copyText(absolute(api))) ? 'URL-ul este copiat.' : 'Nu pot copia. Folosește fila API.'; });
+  const hide = el('input', { type: 'checkbox', id: 'hide-totals' });
+  hide.checked = st.totals === 'exclude';
+  hide.addEventListener('change', () => go({ totals: hide.checked ? 'exclude' : '', offset: 0 }));
   clear(g.actions,
+    hasTotal ? [el('label', { class: 'check' }, hide, ' Ascunde rândurile de total'), ' '] : null,
     el('a', { class: 'g2-btn g2-secondary', href: csv, download: '', text: 'Descarcă CSV' }), ' ', copyBtn, ' ', msg,
     st.filters.length ? [' ', navLink({ href: url(Object.assign({}, st, { filters: [], offset: 0 })) }, 'Șterge filtrele', () => { go({ filters: [], offset: 0 }); syncFilters(); })] : null,
     el('span', { class: 'g2-text-meta hint-csv', text: ' CSV: cel mult 1000 de rânduri.' }));
@@ -280,8 +352,14 @@ async function refreshData() {
   }
   if (mine !== seq) return;
   const numeric = shown.map((c) => columnKind(c.type) === 'number');
-  clear(g.tbody, r.rows.map((row) => el('tr', null, row.map((v, i) => cellNode(v, numeric[i])))));
-  const filtered = st.filters.length ? ` din ${fmtInt(meta.rows)} în tabel` : '';
+  const ti = r.columns.indexOf('_total');         // the last value of a row; shown as a mark, not as a cell
+  clear(g.tbody, r.rows.map((row) => {
+    const isTotal = ti >= 0 && row[ti] === true;
+    const cells = (ti >= 0 ? row.filter((_, i) => i !== ti) : row).map((v, i) => cellNode(v, numeric[i]));
+    if (isTotal && cells.length) cells[0].prepend(el('strong', { class: 'g2-tag total-tag', text: 'total' }), ' ');
+    return el('tr', { class: isTotal ? 'total-row' : null }, cells);
+  }));
+  const filtered = st.filters.length ? ` din ${fmtInt(meta.rows)} în ${SERIES ? 'serie' : 'tabel'}` : '';
   g.status.textContent = r.total ? `${fmtInt(r.total)} ${r.total === 1 ? 'rând' : 'rânduri'} se potrivesc${filtered}. Se arată ${fmtInt(r.offset + 1)}–${fmtInt(r.offset + r.rows.length)}.` : `Niciun rând nu se potrivește${filtered}.`;
   clear(g.pagerBox, pager(r.total));
 }
@@ -300,11 +378,24 @@ function pager(total) {
 }
 
 // ---------------------------------------------------------------- start
+async function loadSeries() {
+  if (!/^\d+$/.test(st.id)) { showError($('head'), 'Adresa seriei nu este validă.'); return; }
+  try {
+    meta = await getJson(`/v1/series/${st.id}`);
+    meta.rows = (meta.members_list || []).reduce((n, m) => n + (m.rows || 0), 0);
+    meta.columns = meta.column_list.filter((c) => !c.system).length;
+    setColumns(meta.column_list);
+  } catch (e) { showError($('head'), e); return; }
+  document.title = `${meta.title || 'Serie'} · Explorator data.gov.ro`;
+  crumbs(); renderHead(); renderTabs(); renderPanel();
+}
+
 async function load() {
+  if (SERIES) return loadSeries();
   if (!/^[0-9a-f-]{36}\/\d+\/\d+$/.test(st.id)) { showError($('head'), 'Adresa tabelului nu este validă.'); return; }
   try {
     const [m, r] = await Promise.all([getJson(`/v1/tables/${st.id}`), getJson(`/v1/resources/${st.id.split('/')[0]}`).catch(() => null)]);
-    meta = m; resource = r; cols = m.column_list; shown = cols.slice(0, MAX_COLS);
+    meta = m; resource = r; setColumns(m.column_list);
   } catch (e) { showError($('head'), e); return; }
   document.title = `${meta.dataset || 'Tabel'} · Explorator data.gov.ro`;
   addRecent({ id: st.id, view: meta.view, title: meta.dataset });

@@ -168,7 +168,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn('Gama SRL', r.json()['result']['content'][0]['text'])
 
     def test_explorer_pages_served_with_csp(self):
-        for path in ('/', '/dataset.html', '/table.html', '/sql.html', '/css/explorer.css', '/js/state.js', '/assets/gov2/gov2.css'):
+        for path in ('/', '/dataset.html', '/table.html', '/series.html', '/sql.html', '/css/explorer.css', '/js/state.js', '/assets/gov2/gov2.css'):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
             csp = r.headers['content-security-policy']
@@ -218,12 +218,139 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('min', r)
         self.assertEqual(self.client.get(u % 'firma' + '?q=srl').json()['values'], [{'value': 'Alfa SRL', 'count': 1}, {'value': 'Gama SRL', 'count': 1}])
 
+    def test_api_works_without_enrich_db(self):
+        h = self.client.get('/v1/health').json()
+        self.assertFalse(h['enriched'])
+        self.assertEqual(h['series'], 0)
+        t = self.client.get('/v1/tables/' + TID).json()
+        self.assertEqual((t['kind'], t['tier'], t['series_id'], t['translation_of'], t['series']), (None, None, None, None, None))
+        self.assertEqual(self.client.get('/v1/series').json()['total'], 0)
+        self.assertEqual(self.client.get('/v1/series/1').status_code, 404)
+        self.assertEqual(self.client.get('/v1/series/1/rows').status_code, 404)
+        self.assertEqual(self.client.get('/v1/tables?tier=A').json()['total'], 0)
+        self.assertEqual(self.client.get('/v1/tables?tier=Z').status_code, 400)
+        self.assertEqual(self.client.post('/v1/sql', json={'sql': 'select count(*) from s_1'}).status_code, 400)
+
     def test_column_values_rejects_unknown_column(self):
         u = '/v1/tables/%s/columns/%%s/values' % TID
         self.assertEqual(self.client.get(u % 'nope').status_code, 404)
         self.assertEqual(self.client.get(u % 'firma%22%20or%201=1').status_code, 404)
         self.assertEqual(self.client.get(u % 'firma' + '?limit=9999').status_code, 400)
         self.assertEqual(self.client.get('/v1/tables/%s/9/9/columns/firma/values' % RID).status_code, 404)
+
+
+def make_enrich(parsed):
+    """Two members of one series: the second one types `cui` as text, renames `firma` to `denumire` and has the extra column `nota`."""
+    d = os.path.dirname(parsed)
+    RID3, RID4 = '33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444'
+    con = duckdb.connect(os.path.join(parsed, 'catalog.duckdb'))
+    for rid, pkg in ((RID3, 'p3'), (RID4, 'p4')):
+        os.makedirs(os.path.join(parsed, 'tables', rid))
+        con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [rid, pkg, 'org-s', 'XLS', 'xls', 10, 'z', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
+        con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [rid + '/0/0', rid, 0, 'S', 0, 0, 0, 2, 3, 0.9, [], [], '', 'tables/%s/0-0.parquet' % rid])
+    con.execute("copy (select * from (values ('Alfa', 100, 1.5, false), ('Beta', 200, 2.5, true)) v(firma, cui, valoare, _total)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID3, '0-0.parquet'))
+    con.execute("copy (select * from (values ('Gama', '300', 3.5, 'x'), ('Delta', '400', 4.5, 'y')) v(denumire, cui, valoare, nota)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID4, '0-0.parquet'))
+    for rid, cols in ((RID3, [('Firma', 'firma', 'VARCHAR'), ('CUI', 'cui', 'BIGINT'), ('Valoare', 'valoare', 'DOUBLE')]),
+                      (RID4, [('Denumire', 'denumire', 'VARCHAR'), ('CUI', 'cui', 'VARCHAR'), ('Valoare', 'valoare', 'DOUBLE'), ('Nota', 'nota', 'VARCHAR')])):
+        for i, (sx, n, t) in enumerate(cols, 1):
+            con.execute('insert into columns values (?,?,?,?,?,?)', [rid + '/0/0', i, sx, n, t, 0.0])
+    con.close()
+    with open(os.path.join(d, 'datasets.jsonl'), 'a') as fh:
+        for pid, rid in (('p3', RID3), ('p4', RID4)):
+            fh.write(json.dumps({'id': pid, 'name': 'serie-' + pid, 'title': 'Plati ' + pid, 'license_title': 'OGL-ROU-1.0', 'notes': '', 'metadata_modified': '2026-01-01',
+                                 'organization': {'name': 'org-s', 'title': 'ORG-S'},
+                                 'resources': [{'id': rid, 'name': 'f.xls', 'url': 'https://data.gov.ro/dataset/%s/resource/%s/download/f.xls' % (pid, rid), 'format': 'XLS'}]}) + '\n')
+    en = duckdb.connect(os.path.join(parsed, 'enrich.duckdb'))
+    en.execute('create table table_class(table_id varchar, kind varchar, tier varchar, reasons varchar[], translation_of varchar, language varchar)')
+    en.execute('create table series(series_id integer, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], members integer, '
+               'first_period varchar, last_period varchar, view varchar, weak_members integer, dup_periods integer, cols_added integer, cols_removed integer, '
+               'cols_renamed integer, drift_examples varchar[])')
+    en.execute('create table series_members(series_id integer, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean)')
+    en.execute('create table series_columns(series_id integer, canonical varchar, table_id varchar, source_name varchar, score double)')
+    for tid, tier in ((TID, 'A'), (RID2 + '/0/0', 'B'), (RID3 + '/0/0', 'A'), (RID4 + '/0/0', 'A')):
+        en.execute('insert into table_class values (?,?,?,?,?,?)', [tid, 'data', tier, ['x'], None, 'ro'])
+    en.execute("insert into series values (1,'org-s','ORG-S','Plati','denumire | cui | valoare | nota',['denumire','cui','valoare','nota'],2,'2024-01','2024-02','s_1',0,0,1,0,1,['added: nota'])")
+    en.execute("insert into series_members values (1,?,'2024-01','resource_name',[],true), (1,?,'2024-02','resource_name',[],false)", [RID3 + '/0/0', RID4 + '/0/0'])
+    for c, a, b in (('denumire', 'firma', 'denumire'), ('cui', 'cui', 'cui'), ('valoare', 'valoare', 'valoare'), ('nota', None, 'nota')):
+        en.execute('insert into series_columns values (1,?,?,?,1.0)', [c, RID3 + '/0/0', a])
+        en.execute('insert into series_columns values (1,?,?,?,1.0)', [c, RID4 + '/0/0', b])
+    en.close()
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class SeriesApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        parsed, cat = make_fixture(cls.tmp.name)
+        make_enrich(parsed)
+        cls.mod = load_api()
+        cls.client = TestClient(cls.mod.create_app(parsed, cat, allowed_hosts=['testserver']))
+        cls.client.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.client.__exit__(None, None, None)
+        cls.tmp.cleanup()
+
+    def test_tables_have_kind_tier_and_series(self):
+        t = self.client.get('/v1/tables/33333333-3333-3333-3333-333333333333/0/0').json()
+        self.assertEqual((t['kind'], t['tier'], t['series_id']), ('data', 'A', 1))
+        self.assertEqual(t['series']['members'], 2)
+        self.assertEqual(self.client.get('/v1/tables?tier=B').json()['total'], 1)
+        self.assertEqual(self.client.get('/v1/tables?tier=A,B&kind=data').json()['total'], 4)
+        self.assertEqual(self.client.get('/v1/tables?kind=lookup').json()['total'], 0)
+        self.assertTrue(self.client.get('/v1/health').json()['enriched'])
+
+    def test_rows_totals_param(self):
+        t = '33333333-3333-3333-3333-333333333333/0/0'
+        r = self.client.get('/v1/tables/%s/rows?_sort=cui' % t).json()
+        self.assertEqual(r['columns'], ['firma', 'cui', 'valoare', '_total'])          # `_total` is the last column
+        self.assertEqual([x[3] for x in r['rows']], [False, True])
+        detail = self.client.get('/v1/tables/' + t).json()
+        self.assertEqual(detail['columns'], 3)                                          # the system column is not counted
+        self.assertEqual([c['name'] for c in detail['column_list']], ['firma', 'cui', 'valoare', '_total'])
+        self.assertTrue(detail['column_list'][-1]['system'])
+        ex = self.client.get('/v1/tables/%s/rows?_totals=exclude' % t).json()
+        self.assertEqual([x[0] for x in ex['rows']], ['Alfa'])
+        self.assertEqual([x[0] for x in self.client.get('/v1/tables/%s/rows?_totals=only' % t).json()['rows']], ['Beta'])
+        self.assertEqual(self.client.get('/v1/tables/%s/rows?_totals=zzz' % t).status_code, 422)
+        # a table without the column: exclude changes nothing, only gives no rows
+        self.assertEqual(self.client.get('/v1/tables/%s/rows?_totals=exclude' % TID).json()['total'], 3)
+        self.assertEqual(self.client.get('/v1/tables/%s/rows?_totals=only' % TID).json()['total'], 0)
+        self.assertNotIn('_total', self.client.get('/v1/tables/%s/rows' % TID).json()['columns'])
+        # the series view carries `_total`: false for a member that lacks it
+        sr = self.client.get('/v1/series/1/rows?_sort=period,denumire').json()
+        self.assertEqual(sr['columns'][-1], '_total')
+        self.assertEqual([x[-1] for x in sr['rows']], [False, True, False, False])
+        self.assertEqual(self.client.get('/v1/series/1/rows?_totals=exclude').json()['total'], 3)
+        self.assertEqual(self.client.get('/v1/series/1').json()['columns'], 4)
+
+    def test_series_view_casts_conflicting_types(self):
+        d = self.client.get('/v1/series/1').json()
+        types = {c['name']: c['type'] for c in d['column_list']}
+        self.assertEqual(types['cui'], 'VARCHAR')            # BIGINT in one member, text in the other
+        self.assertEqual(types['valoare'], 'DOUBLE')
+        self.assertEqual([c['name'] for c in d['column_list']][:4], ['period', 'period_source', 'table_id', 'denumire'])
+        self.assertEqual([m['period'] for m in d['members_list']], ['2024-01', '2024-02'])
+        r = self.client.post('/v1/sql', json={'sql': 'select denumire, cui, nota from s_1 order by period, denumire'}).json()
+        self.assertEqual(r['rows'], [['Alfa', '100', None], ['Beta', '200', None], ['Delta', '400', 'y'], ['Gama', '300', 'x']])   # the renamed column is one column; a missing one is NULL
+        self.assertEqual(r['source'][-1]['series_id'], 1)
+
+    def test_api_series_rows_period_filter(self):
+        r = self.client.get('/v1/series/1/rows?period__gt=2024-01&_sort=denumire').json()
+        self.assertEqual(r['total'], 2)
+        self.assertEqual([x[r['columns'].index('denumire')] for x in r['rows']], ['Delta', 'Gama'])
+        self.assertEqual(self.client.get('/v1/series/1/rows?period__lt=2024-02').json()['total'], 2)
+        self.assertEqual(self.client.get('/v1/series/1/rows?period=2024-02&cui=300').json()['total'], 1)
+        self.assertEqual(self.client.get('/v1/series/1/rows?period__gt=2024-01&period__lt=2024-02').json()['total'], 0)
+        self.assertEqual(self.client.get('/v1/series/1/rows?nope=1').status_code, 400)
+        self.assertEqual(self.client.get('/v1/series/9/rows').status_code, 404)
+        csvr = self.client.get('/v1/series/1/rows?_format=csv&_sort=denumire&_columns=denumire,period')
+        self.assertEqual(csvr.text.splitlines()[:2], ['denumire,period', 'Alfa,2024-01'])
+        self.assertEqual(self.client.get('/v1/series/1/columns/period/values').json()['distinct'], 2)
+        found = self.client.get('/v1/series?q=plati').json()
+        self.assertEqual((found['total'], found['items'][0]['view']), (1, 's_1'))
 
 
 if __name__ == '__main__':
