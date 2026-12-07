@@ -1,5 +1,63 @@
 # Activity
 
+## 2026-12-08 — Opus review of P12a3 (parser v5)
+
+**Done**
+- Accepted P12a3 (v0.34.0). Tests: parser 33, enrich 18, API 40, explorer JS 9; all pass.
+- Checked the new totals marks (3,736 rows to 20,230): 562 tables have totals rows with 4 or more filled text cells (5,796 rows). Samples are real subtotals ("Total judet BACAU", "TOTAL ALBA", "Total OS 1.1"); the extra text cells are numbers that are still stored as text.
+- Ran the ground-truth SQL of the 60 questions on v4 and v5: 58 give the same result; 2 differ only by trimmed spaces. The key holds on v5.
+
+**Hard**
+- **Tier-A precision is 92.5% on a fresh sample of 40 (37 `yes`, 3 `partly`, 0 `no`), but the seed-17 hold-out gave 64% before the fixes and 72% after.** The 72% is not clean, because the builder saw those tables before two rules. Both samples are small, and tables come in families (Interreg lists, payment ledgers). The target counts as met with low confidence. P13 draws a larger sample.
+- **A long-format table has "Total ..." as a category value** (`ca09f38a`, INSPIRE emissions: "Total excluding LULUCF"). v5 marks these rows `_total`, so the default `query` leaves them out; q06 asks for one of them. The answer says how many totals rows it left out. The next question run shows if an agent recovers.
+
+**Decided**
+- **Accept v5 with the totals rule as is.** 19 of 20 new marks are right by eye (P12a3), and a sum without the subtotals is the common need. Cost of a stricter rule now: the subtotals in ledgers stay in the sums, a known source of wrong answers.
+- **Keep `series-keys.csv` of v5 for the wave-2 enrich run** (`--keys-from`). 563 of 569 v4 keys survived; the 6 lost keys have no member left.
+
+## 2026-12-08 — P12a3 parser v5, stable series keys, repeated content (Sonnet)
+
+**Done**
+- `parse-tables.py` is v5 (`PARSER_VERSION = 5`). Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v5/` (wave 1, 1,181 s; v4 is untouched). Changes:
+  - A row whose first text cell starts with the word `total` is a totals row (`TOTAL CHELTUIELI`, `Total județ`; not `totalizator`). A last row with no text cell is also a totals row when at least two of its numbers equal the sum of the column above.
+  - Number reader (`clean_numbers`, format `clean_number`): `-`, `n/a`, `IE`, `NE` read as empty; a space or no-break space as thousands separator; a unit after the number (`lei`, `ron`, `eur`); scientific notation; a cell with its own format (`219,981.30`, `1.656.603,96`, `700000,00`) in a column that mixes formats. A column of dashes only is empty. A dash is NULL, not zero.
+  - `fill_down`: the first or second column is filled down when it is text, has 50 values or fewer, each value has a blank cell below it, and 90% of the blank rows have data. Issue `implicit_fill_down`. A totals row is never filled.
+  - Text cells lose the spaces at their start and end (brief addition by Opus). 1,470,595 cells changed.
+  - CSV rows that DuckDB skips are read with Python `csv` (brief addition by Opus). Issue `csv_rows_recovered`: 5 tables, 1,093 rows, as Opus measured.
+- `enrich-catalog.py`: `series-keys.csv` (series_id, table_id, first_seen); `--keys-from FILE`; `repeated_content` only against the period just before; the count against any earlier period is in the run statistics (`repeated_any`), not stored. Two rule changes (see Decided): totals share for kind `layout`, and the blank leading column rule.
+- Tests: parser 33 (7 new: `test_subtotal_row_starting_with_total`, `test_number_patterns_space_dash_unit`, `test_implicit_fill_down_category_column`, `test_text_cells_trimmed`, `test_csv_rows_not_dropped`, `test_last_row_without_label_that_sums_is_total`; `test_vertical_merge_filled_down` changed), enrich 18 (3 new key tests; `test_series_duplicate_and_repeated_content` changed). All pass. I did not run the API and explorer tests (the P12b agent edits them).
+- Labels: `labels-tierA-holdout-v5.csv` (50 rows, seed 17; columns `usable` before my fixes, `usable_final` after) and `labels-tierA-fresh-v5.csv` (40 rows, seed 19).
+
+**Measured** (wave 1, v4 / v5)
+- Parse: ok 5,708 / 5,708; no_table 45 / 45; tables 16,530 / 16,530; data rows 8,488,834 / 8,489,927 (+1,093 recovered). Confidence 0.9 or more 7,949 / 7,955; 0.7-0.9 3,979 / 3,973; 0.5-0.7 2,876 / 2,880; under 0.5 1,726 / 1,722. `long_header_text` 218 / 218. VARCHAR columns 118,339 / 103,515. Parquet 463 / 462 MB.
+- The 4 label sets (header first row): `labels.csv` 34 of 40 / 34 (spike files, parsed again with the v4 code and the v5 code); `labels-holdout.csv` 10 / 10 of 12; `labels-wave1.csv` tuning 37 / 37 and hold-out 18 / 18 (first and last row 37 / 37 and 17 / 17). No set changed.
+- `_total` rows: 3,736 in 3,407 tables / 20,230 in 4,377 tables. I checked 20 new marks by eye (16 rows that start with `total`, 4 last rows without a label). 19 are right. 1 is wrong: `TOTAL PENTRU PROGRES SOCIAL`, the name of an association in a register.
+- Text amounts: tier-B reason "amounts as text" 554 / 172 tables (reason order of the tier rules; the P12a2 entry counted 553). Columns read as numbers by the new reader: 15,497 (BIGINT 8,536, DOUBLE 6,273, and 688 all-dash columns that stay VARCHAR and empty). A sample of 20 of the 553: dashes in a number column (most), a space as thousands separator (`30 537.50`), mixed formats in one column, scientific notation. Units (`lei`) were not in the sample; the test covers them.
+- `implicit_fill_down`: 391 tables. The tier-B reason "leading text columns mostly blank" 810 / 698 tables. The rule fixes 112 of 810 by this count. The other 698 are mostly not a lost merge: 352 of the first 355 I checked have the sparse column in third place (a status column such as `starea_actuala` in registers of associations). I did not see 20 filled tables by eye one by one; I saw 6 (the tuning rows with the blank-lead mark and hold-out rows 28, 37, and fresh 2, 37).
+- Tier sizes (tables). v4: A 8,008 / B 5,697 / C 2,825. v5: A 8,851 / B 4,858 / C 2,821 (A +10.5%). Kinds v4 / v5: data 11,639 / 11,761; fragment 2,559 / 2,563; layout 1,511 / 1,521; lookup 784 / 649; text 37 / 36.
+- Tier-A precision (strict labels, `yes` / `partly` / `no`):
+  - Hold-out seed 17 (50 tables, all stay in tier A): 32 / 16 / 2 before my fixes (64%). After the fixes (mixed formats, last-row totals, scientific notation, trim): 36 of 50 (72%). **This is not a clean measure:** I saw these 50 tables before I made the mixed-format and the last-row rules.
+  - Fresh set seed 19 (40 tables, drawn from the final tier A, after all rules): 37 `yes`, 3 `partly`, 0 `no` (92.5%). The 3: names split over several rows; two blank-header columns with stray values; a `NATIONAL TOTAL` row that does not start with `total`.
+  - Tuning sets: seed 11 (40 rows) `yes` in tier A 26 of 26, seed 13 (50 rows) 26 of 26, `labels-kinds` rows 47 of 47. 0 tuning `yes` tables leave tier A. Tier A holds 9 `partly` and 1 `no` of the seed-13 rows (v4: 5 and 1).
+  - The two samples differ by 20 points. Both are small; the tables of one family (Interreg project lists, payment ledgers) repeat. A larger sample is needed before I trust either number.
+- Series: 569 / 566; members 10,340 / 10,465 (from `enrich.duckdb`; the P12a2 entry gave 10,445); `duplicate_period` 1,997 / 2,017; `duplicate_of` 265 / 268. v4 keys kept: **563 of 569**. The 6 lost keys (0d4460b084, 15da241a41, 4b99f2b0c3, 7d3e3ade50, a6df6d2d72, be12e4faab) have no member left in any series (their tables moved to tier C or kind layout).  A first v5 run on an earlier version of my parser (before the number and fill fixes) kept 521 of 569 with `--keys-from`; 43 old keys then had no member left in a series, because the first `total` rule had moved their tables to kind `layout`.
+- `repeated_content`: previous period only 2,686 members (v4: 2,736 "any earlier period" in `enrich.duckdb`); any earlier period on v5: 2,748. The ANOFM case is still marked (series `3c0b9582ab`, 21 members: 2025-11 has `repeated_content`; 2025-08 has one `duplicate_of`). Most repeats are consecutive, so the "previous only" rule removes only 62.
+- Time: enrich on v5 with 16,530 tables, cold cache, 408-700 s on the Mac (the NAS and another agent were busy).
+
+**Hard**
+- My first full v5 parse ran before the two additions of Opus (trim, CSV rows) and before the mixed-format reader. I parsed three times (1,151 s, 1,259 s, 1,181 s). Cause: I saw the hold-out tables after the first parse and fixed what they showed.
+- The new `total` rule made 431 tables (sample of 810) kind `layout`, because the old rule "5% totals rows = layout" fired on ledgers with subtotals per classification. Tier A fell for those. I changed the limit (see Decided).
+- DuckDB skips a CSV row for a reason I did not find: a field that starts with a quote and goes on with text, plus a non-ASCII letter (`"Ioan Raica" City Museum - SEBEȘ|515800` in a 12-line file). The test uses this row. Opus's script on v5 shows 1 file with 5 lost rows (243a80a4); they are 5 blank rows (`^^^^`) that the script counts with a wrong delimiter. 0 data rows are lost.
+
+**Decided**
+- **Dash, `n/a`, IE and NE are NULL, not zero.** Cost: a sum over a column treats a dash as missing. The P12b follow-up said "zero or empty"; the source does not say which. A column of `x` marks stays text.
+- **Mixed formats are read cell by cell by shape**; `1,234` alone stays ambiguous (text). Cost: a column with one typo (`7999,99.60`) stays text.
+- **Kind `layout` by totals needs 50% of the sampled rows** (was 5%). Evidence: 695 tables had a share of 10-30% and I looked at 8: all are payment ledgers with a `Total` row for each classification code (the same family as hold-out row 28). Cost: a real report with a few totals is now data; the `_total` mark and `_totals=exclude` handle it.
+- **The blank leading column rule looks at the first two columns** (was three). Evidence: 9 of 10 tables I checked have a sparse status column in third place. Cost: a lost merge in third place is not seen. `FEATURE_VERSION` is 4.
+- **Key order:** a series takes the old key with the most shared members (50% or more of the old members). Each old key goes to one series. On a tie, the key with the earlier `first_seen` wins, then the smaller key. The v4 enrich run had no key file, so I made `v4-series-keys.csv` from `series_members` of the v4 `enrich.duckdb` (first_seen empty) in the scratch folder. Keep `series-keys.csv` of v5 next to the output for the wave-2 run.
+- **`repeated_content` keeps the 3-row minimum** of v4. The period "just before" is the previous period in the series that has a live member, not the previous calendar month.
+- The fresh sample is the number to read for the 90% target. I kept the seed-17 numbers, both before and after, in the CSV so that nobody reads 72% as clean.
+
 ## 2026-12-08 — Opus review of P12b2; silent CSV row loss measured
 
 **Done**

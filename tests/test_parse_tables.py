@@ -89,6 +89,19 @@ class TestParseTables(unittest.TestCase):
         self.assertEqual(t['nrows'], 3)
 
     @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_csv_rows_not_dropped(self):
+        # DuckDB (ignore_errors) skips this row: a field that starts with a quote and goes on with text, and a non-ASCII letter
+        bad = '"Ioan Raica" City Museum - SEBE\u0218|515800'
+        lines = ['nume|cod'] + ['v%d_0|v%d_1' % (r, r) for r in range(5)] + [bad] + ['w%d_0|w%d_1' % (r, r) for r in range(5)]
+        p = os.path.join(self.tmp, 'q.csv')
+        open(p, 'w', encoding='utf-8', newline='').write('\n'.join(lines) + '\n')
+        rows, info = pt.read_csv_rows(p, self.tmp)
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(info['recovered'], 1)
+        self.assertEqual(info['reader'], 'python')
+        self.assertIn('515800', [r[1] for r in rows])      # the skipped row is there
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
     def test_csv_caret_delimiter_fallback(self):
         p = os.path.join(self.tmp, 'f.csv')
         lines = ['Nume^Adresa, strada^Cod'] + ['Ion %d^Str. A, nr. %d^C%d' % (i, i, i) for i in range(6)]
@@ -323,8 +336,9 @@ class TestParseTables(unittest.TestCase):
         self.assertEqual(t['cols'][0], ['A', 'A', 'A', 'B', 'B', 'C'])
         self.assertIn('merged_cells_filled', t['issues'])
         (t2,) = pt.extract_tables(rows, [])
-        self.assertEqual(t2['cols'][0][1], None)
+        self.assertEqual(t2['cols'][0][1], 'A')           # v5: no merged range, but the same rows fill down by the implicit rule
         self.assertNotIn('merged_cells_filled', t2['issues'])
+        self.assertIn('implicit_fill_down', t2['issues'])
 
     def test_code_row_header_uses_row_above(self):
         codes = ['C0', 'C1', 'C2', 'C3', 'C4=C2+C3']
@@ -400,6 +414,73 @@ class TestParseTables(unittest.TestCase):
         self.assertEqual((t['header_first'], t['header_last']), (0, 1))
         self.assertNotIn('long_header_text', t['reasons'])
         self.assertGreaterEqual(t['confidence'], 0.6)
+
+    # ---- round 4 (v5)
+    def test_subtotal_row_starting_with_total(self):
+        for txt in ('TOTAL CHELTUIELI', 'Total județ', 'Total: Alba', 'total'):
+            self.assertTrue(pt.is_total_row([txt, 5]), txt)
+        self.assertFalse(pt.is_total_row(['Totalizator', 5]))
+        self.assertFalse(pt.is_total_row(['Subtotal', 5]))
+        rows = [HDR] + data_rows(3) + [['TOTAL CHELTUIELI CURENTE', 60, 30, None]] + data_rows(2, 5)
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['total'], [False, False, False, True, False, False])
+
+    def test_last_row_without_label_that_sums_is_total(self):
+        rows = [HDR] + [['Alba', 10, 5, 'x'], ['Arad', 20, 6, 'y'], ['Bihor', 30, 7, 'z'], ['Cluj', 40, 8, 'w'], [None, 100, 26, None]]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['total'], [False, False, False, False, True])
+        rows[-1] = [None, 99, 25, None]                      # the numbers do not add up: a data row
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(sum(t['total']), 0)
+
+    def test_number_patterns_space_dash_unit(self):
+        typ, fmt, out, amb = pt.typed_column(['30 537.50', '1\u00a0200.25', '-', '47063.76', '\u2014'])
+        self.assertEqual((typ, out), ('DOUBLE', [30537.5, 1200.25, None, 47063.76, None]))
+        typ, fmt, out, amb = pt.typed_column(['1500 lei', '2 500 lei', '-', '30'])
+        self.assertEqual((typ, out), ('BIGINT', [1500.0, 2500.0, None, 30.0]))
+        self.assertEqual(pt.typed_column(['5.5', 12.0, '-'])[0], 'DOUBLE')           # a number cell and a dash
+        typ, fmt, out, amb = pt.typed_column(['-', '-', '\u2013'])                  # dashes only: empty, not text
+        self.assertEqual(out, [None, None, None])
+        self.assertEqual(pt.typed_column(['x', 'x', 'x'])[2], ['x', 'x', 'x'])      # marks are data
+        self.assertEqual(pt.typed_column(['Alba', '-', '12'])[0], 'VARCHAR')         # a word keeps the text
+        self.assertEqual(pt.typed_column(['007', '-', '012'])[0], 'VARCHAR')         # leading zeros: a code
+        self.assertEqual(pt.typed_column(['1.234,50', '-', '2,5'])[0], 'DOUBLE')      # Romanian reader unchanged
+        typ, fmt, out, amb = pt.typed_column(['219,981.30', '107829.00', '1.656.603,96', '700000,00'])    # a column with several formats
+        self.assertEqual((typ, out), ('DOUBLE', [219981.3, 107829.0, 1656603.96, 700000.0]))
+        self.assertEqual(pt.typed_column(['1.436e-06', 'IE', '0.5'])[0], 'DOUBLE')    # scientific notation, notation key
+        self.assertEqual(pt.typed_column(['1,234', '5', '7'])[0], 'VARCHAR')           # ambiguous: stays text
+        self.assertEqual(pt.typed_column(['7999,99.60', '5.5'])[0], 'VARCHAR')         # a cell that does not parse keeps the text
+
+    def test_implicit_fill_down_category_column(self):
+        rows = [['Categorie', 'Sub', 'Valoare']] + [['A', 's1', 1], [None, 's2', 2], [None, 's3', 3], ['B', 's4', 4], [None, 's5', 5],
+                                                    ['Total', None, 15]]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['cols'][0], ['A', 'A', 'A', 'B', 'B', 'Total'])
+        self.assertIn('implicit_fill_down', t['issues'])
+        # a totals row with a blank first cell is not filled
+        rows = [['Categorie', 'Sub', 'Valoare']] + [['A', 's1', 1], [None, 's2', 2], ['B', 's3', 3], [None, 'Total judet', 9]]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['cols'][0], ['A', 'A', 'B', None])
+        # no fill: a value without blanks below it (two single rows), numbers in the column, a first row without a value
+        for first in (['A', 'B', 'C', 'D', None, 'E'], [1, None, 2, None, 3, None], [None, 'A', None, 'B', None, 'C']):
+            rows = [['Categorie', 'Sub', 'Valoare']] + [[v, 's%d' % i, i] for i, v in enumerate(first)]
+            (t,) = pt.extract_tables(rows)
+            self.assertNotIn('implicit_fill_down', t['issues'], first)
+        # blank rows without data in the other columns: no fill
+        rows = [['Categorie', 'Sub', 'Valoare']] + [['A', 's1', 1], [None, None, None], ['B', 's2', 2], [None, None, None]]
+        self.assertNotIn('implicit_fill_down', pt.extract_tables(rows)[0]['issues'])
+
+    def test_text_cells_trimmed(self):
+        typ, fmt, out, amb = pt.typed_column(['Alba ', '\u00a0DOLJ', '\tArad\u00a0', 'Cluj Napoca', None, '  '])
+        self.assertEqual(typ, 'VARCHAR')
+        self.assertEqual(out[:4], ['Alba', 'DOLJ', 'Arad', 'Cluj Napoca'])      # the inner space stays
+        self.assertTrue(pt.empty(out[5]))
+        rows = [HDR] + [['Alba ', 1, 2, 'x'], ['\u00a0DOLJ', 3, 4, 'y'], ['Arad', 5, 6, 'z'], ['Cluj', 7, 8, 'w']]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(pt.typed_column(t['cols'][0])[2], ['Alba', 'DOLJ', 'Arad', 'Cluj'])
+        before = pt.STATS['trimmed_cells']
+        pt.typed_column(['a ', 'b'])
+        self.assertEqual(pt.STATS['trimmed_cells'], before + 1)
 
 
 if __name__ == '__main__':

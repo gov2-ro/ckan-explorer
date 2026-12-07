@@ -15,15 +15,19 @@ v3: each table has a boolean column `_total` (totals rows are marked, not remove
 a code row is never the header when a header-like row is above it; columns with a blank header and one value or none go to the table notes (wide tables).
 v4: a file that writes dot decimals in text cells (8.88, not exactly 3 digits) reads `20,406` as 20406 (comma thousands); the long-header penalty
 looks at the last header row only when the header has several rows (and allows 160 characters there).
+v5: a row whose first text cell starts with the word `total` is a totals row; a text column of numbers reads dashes, `n/a` and notation keys as empty,
+a space as the thousands separator and a unit (lei, ron, eur) after the number; a category column of the first two columns that has
+blank cells under each value is filled down (issue `implicit_fill_down`); text cells lose the spaces at their start and end; a CSV file keeps the rows that DuckDB cannot parse and Python csv can (issue `csv_rows_recovered`).
 """
 import argparse, collections, csv, datetime as dt, hashlib, json, logging, math, os, re, shutil, sys, tempfile, time, unicodedata, zipfile
 
-PARSER_VERSION = 4
+PARSER_VERSION = 5
 MAXB = 10 * 1024 * 1024
 ANPM_ORG = 'agentia-nationala-pentru-protectia-mediului'
 ANPM_COLS = ['resource_id', 'station_code', 'station_description', 'parameter_name', 'formula', 'date', 'value',
              'validated', 'certified', 'version']
 log = logging.getLogger('parse-tables')
+STATS = collections.Counter()   # v5: counts for the run summary
 
 
 # ---------------------------------------------------------------- cells and format sniffing
@@ -80,6 +84,8 @@ def sniff(path):
 YEAR = re.compile(r'(19|20)\d\d([.,]0)?')
 TOTAL = re.compile(r'^\s*(total|din care|suma|rezultat|sold)\b', re.I)
 TOTAL_WORDS = {'total', 'total general', 'totaluri'}
+TOTAL_START = re.compile(r'total\b')   # v5: `total judet`, `total cheltuieli`; not `totalizator`
+FILL_MAX_DISTINCT = 50   # v5: a category column of the first two columns has this many values or fewer
 SPARSE_MIN_COLS = 50   # v3: a table this wide, with a header, loses its columns that have a blank header and one value or none
 
 
@@ -92,7 +98,7 @@ def plain(v):
 def is_total_row(r):
     """The first non-empty text cell of the row is a total word."""
     v = next((v for v in r if not empty(v) and kind(v) == 's'), None)
-    return v is not None and plain(v) in TOTAL_WORDS
+    return v is not None and (plain(v) in TOTAL_WORDS or TOTAL_START.match(plain(v)) is not None)
 
 
 def trim(row):
@@ -471,6 +477,10 @@ def column_type(vals):
 RO_NUM = re.compile(r'([-+]?)([1-9]\d{0,2}(?:\.\d{3})+|0|[1-9]\d*)(?:,(\d+))?(%?)')   # 1.234,56  12,5  12,5%  1.234.567  375.586
 RO_MARK = re.compile(r'[-+]?(?:\d{1,15},\d{1,15}%?|[1-9]\d{0,2}(?:\.\d{3}){2,}(?:,\d+)?%?|\d+%)')  # only a Romanian number looks like this
 NULLISH = {'-', '--', '\u2013', '\u2014', 'n/a', 'na', 'x', '..', '...'}
+FILLER = NULLISH | {'ie', 'ne', 'nd', '\u2212', '\u2012', '---'}   # v5: an empty cell in a column of numbers (IE, NE: notation keys of emission inventories)
+DASHES = {'-', '--', '---', '\u2013', '\u2014', '\u2212', '\u2012'}
+SPACE_THOUSANDS = re.compile(r'[-+]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:\.\d+)?')
+UNIT_TAIL = re.compile(r'\s*(?:lei|ron|eur|euro|usd|mii lei)\.?$', re.I)
 RO_SHARE = 0.95
 
 
@@ -550,11 +560,71 @@ def en_numbers(vals):
     return ('BIGINT' if ints else 'DOUBLE'), parsed
 
 
+SCI_RE = re.compile(r'[-+]?\d+(?:\.\d+)?[eE][-+]?\d{1,3}')   # 1.436e-06
+MIX_EN = re.compile(r'[-+]?\d{1,3}(?:,\d{3})+\.\d+')          # 219,981.30
+MIX_RO = re.compile(r'[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+')           # 1.656.603,96  800.000,00  700000,00  12,5
+MIX_EN_INT = re.compile(r'[-+]?\d{1,3}(?:,\d{3})+')            # 20,406 (only in an English-format file)
+
+
+def clean_numbers(vals, ro_file=False, en_file=False):
+    """v5: a text column of numbers with a filler for an empty cell (-, n/a, IE), a space as thousands separator (12 345.60) or a unit
+    after the number (1500 lei). vals: the non-empty cells. Returns (type, parsed) or None. A cell with a dot decimal and no group is read
+    (not in a comma-decimal file: 6.130 is ambiguous there). A cell with a group and a decimal part (219,981.30; 1.656.603,96) or with a comma and
+    1-2 or 4+ digits (700000,00) is read by its own shape, so one column can mix formats. All cells must parse. A column of fillers only is empty."""
+    parsed, ints, real, changed = [], True, 0, False
+    for v in vals:
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, (int, float)):
+            if isinstance(v, float) and not math.isfinite(v):
+                return None
+            parsed.append(float(v)); real += 1
+            ints = ints and float(v).is_integer() and abs(v) < 9e15
+            continue
+        if not isinstance(v, str):
+            return None
+        t = v.strip()
+        if t.lower() in FILLER:
+            parsed.append(None); changed = True; continue
+        u = UNIT_TAIL.sub('', t)
+        if u != t:
+            changed = True
+        if SPACE_THOUSANDS.fullmatch(u):
+            u = re.sub(r'[ \u00a0\u202f]', '', u); changed = True
+        if MIX_EN.fullmatch(u) and '.' in u:
+            parsed.append(float(u.replace(',', ''))); real += 1; ints = False; changed = True
+            continue
+        if MIX_RO.fullmatch(u) and (',' in u and not re.search(r',\d{3}$', u)):   # `1,234` stays ambiguous
+            f = float(u.replace('.', '').replace(',', '.'))
+            parsed.append(f); real += 1; ints = ints and f.is_integer(); changed = True
+            continue
+        if en_file and not ro_file and MIX_EN_INT.fullmatch(u):
+            parsed.append(float(u.replace(',', ''))); real += 1; ints = ints and abs(float(u.replace(',', ''))) < 9e15; changed = True
+            continue
+        if ro_file and '.' in u:
+            return None
+        if INT_RE.fullmatch(u):
+            parsed.append(float(u)); real += 1
+            ints = ints and abs(float(u)) < 9e15
+        elif DEC_RE.fullmatch(u) or SCI_RE.fullmatch(u):
+            parsed.append(float(u)); real += 1; ints = False
+        else:
+            return None
+    if not changed:
+        return None
+    if not real:   # only dashes make an empty column; a column of `x` or `na` marks is data
+        return ('VARCHAR', [None] * len(vals)) if all(isinstance(v, str) and v.strip() in DASHES for v in vals) else None
+    return ('BIGINT' if ints else 'DOUBLE'), parsed
+
+
 def typed_column(cells, ro_file=False, en_file=False):
     """(type, format, cells for the Parquet file, ambiguous). Empty cells stay empty. A Romanian number column becomes numbers.
     ro_file: the sheet uses comma decimals, so a text column with dot groups is read as thousands (6.130 is 6130).
     Without comma decimals, a text column whose values all look like 6.130 (one dot group) is ambiguous: it stays text
     (ambiguous=True) unless a value has two or more dot groups (1.234.567), which proves thousands."""
+    trimmed = [v.strip() if isinstance(v, str) else v for v in cells]   # v5: no space, tab or no-break space at the start or end of a text cell
+    STATS['trimmed_cells'] += sum(1 for a, b in zip(cells, trimmed) if a is not b and a != b)
+    cells = trimmed
     vals = [v for v in cells if not empty(v)]
     t = column_type(vals)
     strs = vals and all(isinstance(v, str) for v in vals)
@@ -574,10 +644,71 @@ def typed_column(cells, ro_file=False, en_file=False):
         if r:
             it = iter(r[2])
             return r[0], r[1], [None if empty(v) else next(it) for v in cells], False
+    if t == 'VARCHAR' and vals and not any(isinstance(v, (dt.datetime, dt.date)) for v in vals):   # v5
+        r = clean_numbers(vals, ro_file, en_file)
+        if r:
+            it = iter(r[1])
+            return r[0], 'clean_number', [None if empty(v) else next(it) for v in cells], False
     return t, '', cells, False
 
 
 # ---------------------------------------------------------------- tables from rows
+def num_of(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str) and re.fullmatch(r'[-+]?\d+(\.\d+)?', v.strip()):
+        return float(v)
+    return None
+
+
+def last_row_sums(data):
+    """v5: the last row has no text cell, and at least two of its numbers (not zero) equal the sum of the same column above it."""
+    last = data[-1]
+    if any(not empty(v) and num_of(v) is None for v in last):
+        return False
+    hits = 0
+    for c, v in enumerate(last):
+        x = num_of(v)
+        if x is None or x == 0:
+            continue
+        col = [num_of(r[c]) for r in data[:-1]]
+        if sum(1 for y in col if y is not None) >= 3 and abs(sum(y for y in col if y is not None) - x) <= 1e-6 * max(1.0, abs(x)):
+            hits += 1
+    return hits >= 2 or (hits == 1 and sum(1 for v in last if not empty(v)) == 1)
+
+
+def fill_down(data, total, c):
+    """v5: fills the blank cells of column c (a category written once) with the value above. True when it filled.
+    All must hold: every non-empty cell is text; at most FILL_MAX_DISTINCT values; the column has blank cells, and the first row has a value;
+    each value (not the last one) is followed by a blank cell; 90% or more of the rows with a blank cell have data in another column.
+    A totals row is never filled and ends the run of a value."""
+    n = len(data)
+    vals = [(i, r[c]) for i, r in enumerate(data) if not empty(r[c]) and not total[i]]
+    if n < 3 or not vals or vals[0][0] != 0 or len(vals) == n:
+        return False
+    if any(not isinstance(v, str) or kind(v) != 's' for _, v in vals) or len({v.strip() for _, v in vals}) > FILL_MAX_DISTINCT:
+        return False
+    if any(not empty(data[i + 1][c]) and not total[i + 1] for i, _ in vals[:-1]):
+        return False
+    blank = [i for i, r in enumerate(data) if empty(r[c]) and not total[i]]
+    if not blank:
+        return False
+    with_data = [i for i in blank if any(not empty(v) for k, v in enumerate(data[i]) if k != c)]
+    if len(with_data) < 0.9 * len(blank):
+        return False
+    cur, ok, filled = None, set(with_data), False
+    for i, r in enumerate(data):
+        if total[i]:
+            cur = None
+        elif not empty(r[c]):
+            cur = r[c]
+        elif cur is not None and i in ok:
+            r[c] = cur; filled = True
+    return filled
+
+
 def extract_tables(rows, merges=()):
     """All tables of one sheet. rows: list of lists. merges: [((r1, c1), (r2, c2))].
     Returns dicts with names, source texts, types, data (list of columns), confidence, issues, notes."""
@@ -607,6 +738,8 @@ def extract_tables(rows, merges=()):
         total = [is_total_row(rows[i]) for i in t['data_idx']]   # v3: judged on the source row, before a merged value fills down
         if t.get('total_last') and total:
             total[-1] = True
+        if len(data) >= 4 and not total[-1] and last_row_sums(data):   # v5: a last row without a label whose numbers add up the column above
+            total[-1] = True
         pos = {i: k for k, i in enumerate(t['data_idx'])}
         for (r1, c1), (r2, c2) in merges:   # v3: a merged range that starts on a data row fills its value down
             if r2 > r1 and r1 in pos and c1 < raw_w:
@@ -617,6 +750,10 @@ def extract_tables(rows, merges=()):
                                 data[pos[r]][c] = rows[r1][c1]
                                 if 'merged_cells_filled' not in t['issues']:
                                     t['issues'].append('merged_cells_filled')
+        for c in range(min(2, raw_w)):   # v5: categories written once, with blank cells under them and no merged range
+            if fill_down(data, total, c):
+                if 'implicit_fill_down' not in t['issues']:
+                    t['issues'].append('implicit_fill_down')
         has_data = [any(not empty(r[c]) for r in data) for c in range(raw_w)]
         texts = header_texts(rows, hfirst, hlast, raw_w, merges, has_data) if hfirst is not None else [''] * raw_w
         keep = [c for c in range(raw_w) if texts[c] or has_data[c]]
@@ -777,8 +914,18 @@ def read_csv_rows(path, tmpdir):
                     rows, best, chosen, reader = r2, s2, d, 'python'
         if chosen is None:
             raise ValueError('csv: no reader could read the file')
-        log.debug('  csv encoding=%s delimiter=%r reader=%s rows=%d', enc, chosen, reader, len(rows))
-        return rows, dict(encoding=enc, delimiter=chosen, reader=reader)
+        recovered = 0
+        if reader == 'duckdb':   # v5: DuckDB skips rows it cannot parse (ignore_errors); the Python csv module may read more of them
+            try:
+                py = read_py(chosen)
+                have = sum(1 for r in rows if nonempty(r))
+                got = sum(1 for r in py if nonempty(r))
+                if got > have:
+                    recovered, rows, reader = got - have, py, 'python'
+            except Exception as e:
+                log.debug('  python csv check failed: %s', str(e)[:80])
+        log.debug('  csv encoding=%s delimiter=%r reader=%s rows=%d recovered=%d', enc, chosen, reader, len(rows), recovered)
+        return rows, dict(encoding=enc, delimiter=chosen, reader=reader, recovered=recovered)
     finally:
         con.close()
 
@@ -891,12 +1038,13 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
         real = sniff(path)
         rec['real_format'] = real
         log.debug('%s: declared=%s real=%s bytes=%d', rid, rec['declared_format'], real, rec['bytes'])
-        sheets, anpm = [], None
+        sheets, anpm, recovered = [], None, 0
         if real in ('xlsx', 'xls', 'ods'):
             sheets = read_xl(path)
         elif real == 'text':
             rows, info = read_csv_rows(path, tmpdir)
             sheets = [('csv', rows, [])]
+            recovered = info.get('recovered', 0)
         elif real == 'xml':
             rows, n, other = parse_anpm(path, rid)
             if other:
@@ -923,6 +1071,9 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
             ro_file = sheet_ro(rows)
             log.debug('  sheet %d %r: %d rows, %d merged ranges', si, sname, len(rows), len(merges))
             for ti, t in enumerate(extract_tables(rows, merges)):
+                if recovered:
+                    t['issues'] = sorted(set(t['issues']) | {'csv_rows_recovered'})
+                    STATS['csv_rows_recovered'] += recovered
                 tc = [typed_column(c, ro_file, en_file) for c in t['cols']]
                 if any(x[3] for x in tc):
                     t['issues'] = sorted(set(t['issues']) | {'ambiguous_number'})
@@ -1032,6 +1183,8 @@ def run(files, catalog, out, fields_path=None, only=None):
     con.close()
     stats['review_rows'] = n_review
     stats['secs'] = round(time.time() - t0, 1)
+    stats['trimmed_cells'] = STATS['trimmed_cells']
+    stats['csv_rows_recovered'] = STATS['csv_rows_recovered']
     return dict(stats)
 
 

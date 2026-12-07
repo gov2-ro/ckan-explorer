@@ -191,14 +191,89 @@ class EnrichTests(unittest.TestCase):
         t2 = self.fx.add(rid(22), 'q2', 'org', 'Plati februarie 2024', 'plati februarie 2024.xls', cols, a)       # other period, same rows
         t3 = self.fx.add(rid(23), 'q3', 'org', 'Plati martie 2024', 'plati martie 2024.xls', cols, b, created='2026-01-01T00:00:00')
         t4 = self.fx.add(rid(24), 'q4', 'org', 'Plati martie 2024', 'plati martie 2024 copie.xls', cols, b, created='2026-02-01T00:00:00')  # same period, same rows
-        _, en = self.fx.run()
+        t5 = self.fx.add(rid(25), 'q5', 'org', 'Plati aprilie 2024', 'plati aprilie 2024.xls', cols, a)       # rows of an earlier period, not of the period before
+        stats, en = self.fx.run()
         row = {r[0]: r[1:] for r in en.execute('select table_id, duplicate_of, issues from series_members').fetchall()}
         self.assertEqual(row[t4][0], t3)                      # the newer member points to the older one
         self.assertIsNone(row[t3][0])
         self.assertEqual(row[t2][1], ['repeated_content'])    # the later period keeps its rows and gets the issue
         self.assertEqual(row[t1][1], [])
+        self.assertEqual(row[t5][1], [])                      # P12a3: only the period just before counts
         self.assertNotIn('duplicate_period', row[t3][1] + row[t4][1])
         self.assertEqual(en.execute('select dup_content, repeated from series').fetchone(), (1, 1))
+        self.assertEqual(stats['repeated_any'], 2)            # t2 and t5 (reported, not stored)
+
+    def titled_series(self, months, title, first=100):
+        cols = [('Judet', 'judet', 'VARCHAR'), ('Numar total someri', 'numar_total_someri', 'BIGINT'), ('Rata somajului', 'rata_somajului', 'DOUBLE')]
+        names = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai']
+        tids = []
+        for m in months:
+            rows = [('ALBA', 100 * m, 4.0), ('ARAD', 90 * m, 3.0), ('ARGES', 80 * m, 2.0), ('BACAU', 70 * m, 1.0)]
+            tids.append(self.fx.add(rid(first + m), 'ds%d_%s' % (m, title[:3]), 'anofm', '%s - %s 2024' % (title, names[m - 1]),
+                                    'Numar - %s 2024' % names[m - 1], cols, rows, sheet='csv'))
+        return tids
+
+    def second_run(self, keys_from):
+        self.fx.con.close()
+        stats = ec.run(self.fx.parsed, os.path.join(self.fx.parsed, '..', 'datasets.jsonl'), keys_from=keys_from)
+        return stats, duckdb.connect(os.path.join(self.fx.parsed, 'enrich.duckdb'), read_only=True)
+
+    def add_later(self, months, title):
+        self.fx.con = duckdb.connect(os.path.join(self.fx.parsed, 'catalog.duckdb'))
+        self.titled_series(months, title)
+        self.fx.con.close()
+        with open(os.path.join(self.fx.parsed, '..', 'datasets.jsonl'), 'w') as fh:
+            for d in self.fx.datasets.values():
+                fh.write(json.dumps(d) + '\n')
+
+    def keep_keys_file(self):
+        import shutil
+        dst = os.path.join(self.tmp.name, 'old-series-keys.csv')
+        shutil.copy(os.path.join(self.fx.parsed, 'series-keys.csv'), dst)
+        return dst
+
+    def test_series_key_kept_when_older_member_added(self):
+        # the older member has a shorter title: the title words that all members share change, so the hash key changes
+        self.titled_series((2, 3, 4), 'Somaj inregistrat national')
+        _, en = self.fx.run()
+        k1 = self.keys(en)
+        en.close()
+        old = self.keep_keys_file()
+        self.add_later((1,), 'Somaj inregistrat')
+        _, en = self.second_run(None)
+        self.assertNotEqual(self.keys(en), k1)                  # without --keys-from the key moves
+        en.close()
+        _, en = self.second_run(old)
+        self.assertEqual(en.execute('select members from series').fetchall(), [(4,)])
+        self.assertEqual(self.keys(en), k1)
+
+    def test_series_key_kept_when_title_word_changes(self):
+        self.titled_series((1, 2, 3), 'Somaj inregistrat national')
+        _, en = self.fx.run()
+        k1 = self.keys(en)
+        en.close()
+        old = self.keep_keys_file()
+        self.add_later((4,), 'Somaj inregistrat regional')       # a newer member with another word
+        stats, en = self.second_run(None)
+        self.assertNotEqual(self.keys(en), k1)
+        en.close()
+        stats, en = self.second_run(old)
+        self.assertEqual(self.keys(en), k1)
+        self.assertEqual((stats['keys_old'], stats['keys_kept']), (1, 1))
+
+    def test_series_key_new_when_no_overlap(self):
+        self.titled_series((1, 2, 3), 'Somaj inregistrat national')
+        _, en = self.fx.run()
+        k1 = self.keys(en)
+        en.close()
+        old = os.path.join(self.tmp.name, 'other-keys.csv')      # an old key whose members are not in this run, and one that holds 1 of 4
+        with open(old, 'w') as fh:
+            fh.write('series_id,table_id,first_seen\nabcdef0123,gone/0/0,2026-01-01\nabcdef0124,%s/0/0,2026-01-01\n' % rid(101) +
+                     ''.join('abcdef0124,gone%d/0/0,2026-01-01\n' % i for i in range(3)))
+        stats, en = self.second_run(old)
+        self.assertEqual(self.keys(en), k1)                      # the hash key of this run
+        self.assertEqual(stats['keys_kept'], 0)
+        self.assertEqual(sorted(stats['keys_lost']), ['members split: no series holds half of them', 'no member left (not in a series now)'])
 
     def test_large_series_is_written_to_one_parquet_file(self):
         old = ec.MAT_MIN

@@ -1,7 +1,7 @@
 """P12a: kinds, tiers, translations and series for the tables of a parse-tables.py output.
 
 Usage (needs duckdb):
-  python3 enrich-catalog.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl [--debug]
+  python3 enrich-catalog.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl [--keys-from OLD/series-keys.csv] [--debug]
 
 Reads DIR/catalog.duckdb (read only) and the Parquet files. Writes DIR/enrich.duckdb (replaced on each run),
 DIR/review-kinds.csv (one row for each tier-B and tier-C table, with its reasons) and
@@ -13,11 +13,14 @@ enrich.duckdb:
   series(series_id, organization, org_title, title, signature, column_names, members, first_period, last_period, view,
          weak_members, dup_periods, cols_added, cols_removed, cols_renamed, drift_examples, dup_content, repeated, materialized)
          series_id is a text key of 10 hex characters (P12a2): SHA-1 of the organization, the sheet key, the table index and the title words
-         that all members share. It stays the same when enrich runs again or a member joins. The view is `s_<key>`.
+         that all members share. It stays the same when enrich runs again or a member joins. With --keys-from a series also keeps the key of an
+         earlier run when it holds half of that key's members, so older members can join. The view is `s_<key>`.
   series_members(series_id, table_id, period, period_source, issues, has_total, duplicate_of, content_hash)   has_total: the Parquet file has the column `_total`
          duplicate_of: table id of an older member with the same period and the same data rows; the series view leaves such a member out.
-         issue `repeated_content`: another period has the same data rows (the later member gets the issue).
+         issue `repeated_content`: a member of the period just before has the same data rows (3 or more rows; the later member gets the issue).
   series_columns(series_id, canonical, table_id, source_name, score)   source_name is NULL when the member lacks the column
+DIR/series-keys.csv (series_id, table_id, first_seen): one row for each key and member. A later run reads it with --keys-from, so that a
+series keeps its key when older members join (P12a3).
 A series with 30 or more members (duplicates left out) is also written to DIR/series/s_<key>.parquet, sorted by period.
 DIR/enrich-cache.json keeps the Parquet features and data hashes by (source sha256, parser version, table id); a second run reads it.
 """
@@ -35,7 +38,7 @@ JOIN_FRACTION = 0.6       # two tables join a series when this share of their co
 REVIEW_BELOW = 0.95       # a join under this score goes to review-series.csv
 TITLE_SIM = 0.5           # token overlap of two dataset titles, period words removed
 MAT_MIN = 30              # a series with this many members or more is written to one Parquet file
-FEATURE_VERSION = 3       # raise it when `analyse` changes: the cache entries of the old version are not used
+FEATURE_VERSION = 4       # raise it when `analyse` changes: the cache entries of the old version are not used
 
 
 def strip_accents(s):
@@ -149,7 +152,7 @@ def analyse(cols, rows, has_total=False):
     f['damaged'] = sum(1 for c in cols if DAMAGED.search(c.get('source_text') or ''))
     f['amount_text'] = 0                  # text columns that hold amounts (a stray dash or note made them text)
     f['lost_header'] = 0                  # generic col_N columns that hold data (not a counter, not a single note)
-    f['blank_lead'] = 0                   # text columns among the first three that are mostly blank (a merged cell was not filled down)
+    f['blank_lead'] = 0                   # text columns among the first two that are mostly blank (P12a3: was three; a sparse status column in third place is data, as in the registers of associations) (a merged cell was not filled down)
     for i, c in enumerate(cols):
         p = per[i]
         share = len(p['vals']) / n if n else 0
@@ -159,7 +162,7 @@ def analyse(cols, rows, has_total=False):
                 f['amount_text'] += 1
         if GENERIC_NAME.match(c['name']) and share >= 0.3 and not is_counter(p['vals']) and p['distinct'] > 1:
             f['lost_header'] += 1
-        if i < 3 and c['type'] == 'VARCHAR' and 0 < len(p['vals']) and share < 0.4 and n >= 5 and len(cols) >= 4:
+        if i < 2 and c['type'] == 'VARCHAR' and 0 < len(p['vals']) and share < 0.4 and n >= 5 and len(cols) >= 4:
             f['blank_lead'] += 1
     f['numeric_share'] = sum(1 for c in cols if c['type'] in NUMERIC) / max(1, len(cols))
     tot = 0
@@ -190,7 +193,7 @@ def classify_kind(t, f):
         return 'fragment', ['fragment: %d data rows' % t['data_rows']]
     if t['columns'] >= 200 and t['empty'] > 0.5:
         return 'fragment', ['fragment: %d columns, %.0f%% empty cells' % (t['columns'], 100 * t['empty'])]
-    if f['totals'] >= 3 and f['totals'] >= 0.05 * f['n_sample']:
+    if f['totals'] >= 3 and f['totals'] >= 0.5 * f['n_sample']:   # P12a3: was 5%; subtotal rows are marked in `_total` now, so a table with group subtotals is data
         return 'layout', ['layout: %d totals rows in %d sampled rows' % (f['totals'], f['n_sample'])]
     if f['text_len'] > 60 and f['numeric_share'] <= 0.34:
         return 'text', ['text: median text length %d, %.0f%% number columns' % (f['text_len'], 100 * f['numeric_share'])]
@@ -664,7 +667,7 @@ def content_hash(con, path, has_total):
 
 def mark_duplicates(mem, rs):
     """mem: members in period order, with 'hash'. Same period and same hash: the newer member (resource `created`) gets dup_of.
-    Then `duplicate_period` for the other members of one period, and `repeated_content` for a later period with the hash of an earlier one."""
+    Then `duplicate_period` for the other members of one period, and `repeated_content` for a member with the hash of a member of the period just before."""
     for m in mem:
         if not m['period']:
             m['issues'].append('no_period')
@@ -682,11 +685,24 @@ def mark_duplicates(mem, rs):
     for m in live:
         if m['period'] and seen[m['period']] > 1:
             m['issues'].append('duplicate_period')
-    first = {}
+    # P12a3: `repeated_content` = the same data rows as a member of the period just before (the publisher posted the previous file again).
+    # m['rep_any'] (not stored) = the same rows as any earlier period; P13 reads its count from the run statistics.
+    by_period = collections.defaultdict(set)
     for m in live:
         if m['period'] and m['hash'] and m['t']['data_rows'] >= 3:
-            first.setdefault(m['hash'], m['period'])
-            if m['period'] > first[m['hash']]:
+            by_period[m['period']].add(m['hash'])
+    periods = sorted({m['period'] for m in live if m['period']})
+    seen = set()
+    prev_of = {p: (periods[i - 1] if i else None) for i, p in enumerate(periods)}
+    cum = {}
+    for p in periods:                                  # hashes of all periods before p
+        cum[p] = set(seen)
+        seen |= by_period.get(p, set())
+    for m in live:
+        if m['period'] and m['hash'] and m['t']['data_rows'] >= 3:
+            prev = prev_of[m['period']]
+            m['rep_any'] = m['hash'] in cum[m['period']]
+            if prev is not None and m['hash'] in by_period.get(prev, ()):
                 m['issues'].append('repeated_content')
 
 
@@ -695,26 +711,78 @@ def series_key(org, sheet, table_index, title_words, extra=''):
     return hashlib.sha1(raw.encode()).hexdigest()[:10]
 
 
-def assign_keys(series, pk, colmap):
+def load_old_keys(path):
+    """series-keys.csv of an earlier run: {key: (first_seen, set of table ids)}. first_seen may be empty (a file made from an old enrich.duckdb)."""
+    old = {}
+    with open(path, newline='') as fh:
+        for r in csv.DictReader(fh):
+            e = old.setdefault(r['series_id'], [r.get('first_seen') or '', set()])
+            e[1].add(r['table_id'])
+    return {k: (v[0], v[1]) for k, v in old.items()}
+
+
+KEEP_SHARE = 0.5          # a new series takes an old key when it holds this share of the old members
+
+
+def assign_keys(series, pk, colmap, old_keys=None, today=''):
     """The key uses what all members share: the organization, the sheet key, the table index and the title words of every member.
     A new period file with the same title words leaves it unchanged. Two series with the same key take the column names of their
-    oldest member in the hash; a third one gets a counter."""
+    oldest member in the hash; a third one gets a counter.
+    P12a3: with old_keys (the series-keys.csv of an earlier run) a series first takes an old key: the one with the most shared members,
+    when the shared members are KEEP_SHARE or more of the old members. An old key goes to one series; on a tie the key with the earlier
+    first_seen wins (then the smaller key). A series with no match gets the hash key. Sets s['key'], s['first_seen'] and returns
+    {old key: reason} for the old keys that no series took."""
     base = {}
     for s in series:
         ts = [m['t'] for m in s['mem']]
         words = frozenset.intersection(*[title_tokens(pk.get(t['package_id'], {}).get('title', '')) for t in ts])
         s['key0'] = (s['org'], sheet_key(ts[0]['sheet_name'] or ''), ts[0]['table_index'], words)
         base.setdefault(s['key0'], []).append(s)
+    used = set()
+    taken = {}
+    if old_keys:
+        owner = collections.defaultdict(list)             # table id -> new series (a table is in one series)
+        for i, s in enumerate(series):
+            for m in s['mem']:
+                owner[m['t']['table_id']].append(i)
+        cand = []
+        for k, (fs, tids) in old_keys.items():
+            shared = collections.Counter(i for tid in tids for i in owner.get(tid, ()))
+            for i, n in shared.items():
+                if n >= KEEP_SHARE * len(tids):
+                    cand.append((-n, fs or '9999', k, i))
+        cand.sort()
+        for _, _, k, i in cand:
+            if k in taken or series[i].get('key'):
+                continue
+            series[i]['key'] = k
+            series[i]['first_seen'] = old_keys[k][0] or today
+            taken[k] = i
+        used |= set(taken)
     for k, group in base.items():
-        used = set()
         for i, s in enumerate(sorted(group, key=lambda s: (s['mem'][0]['period'] or '', s['mem'][0]['t']['table_id']))):
+            if s.get('key'):
+                continue
             extra = '' if len(group) == 1 else ' '.join(c['name'] for c in colmap[s['mem'][0]['t']['table_id']])
             key = series_key(*k, extra)
             while key in used:
                 extra += '+'
                 key = series_key(*k, extra)
             used.add(key)
-            s['key'] = key
+            s['key'], s['first_seen'] = key, today
+    lost = {}
+    if old_keys:
+        owner_of = {m['t']['table_id'] for s in series for m in s['mem']}
+        for k, (fs, tids) in old_keys.items():
+            if k in taken:
+                continue
+            if not tids & owner_of:
+                lost[k] = 'no member left (not in a series now)'
+            elif any(n >= KEEP_SHARE * len(tids) for n in collections.Counter(i for tid in tids for i in owner.get(tid, ())).values()):
+                lost[k] = 'matching series took another key'
+            else:
+                lost[k] = 'members split: no series holds half of them'
+    return lost
 
 
 def materialize(con, parsed, key, live, canon, colmap, has_total, series_dir):
@@ -755,7 +823,7 @@ def materialize(con, parsed, key, live, canon, colmap, has_total, series_dir):
 
 
 # ---------------------------------------------------------------- main run
-def run(parsed, catalog, debug=False):
+def run(parsed, catalog, debug=False, keys_from=None):
     t0 = time.time()
     parsed = os.path.abspath(parsed)
     cat = duckdb.connect(os.path.join(parsed, 'catalog.duckdb'), read_only=True)
@@ -817,7 +885,12 @@ def run(parsed, catalog, debug=False):
             m['dup_of'] = None
         mark_duplicates(mem, rs)
         series.append({'org': org, 'mem': mem, 'key': None})
-    assign_keys(series, pk, colmap)
+    lost = assign_keys(series, pk, colmap, load_old_keys(keys_from) if keys_from else None, time.strftime('%Y-%m-%d'))
+    with open(os.path.join(parsed, 'series-keys.csv'), 'w', newline='') as fh:
+        w = csv.writer(fh)
+        w.writerow(['series_id', 'table_id', 'first_seen'])
+        for s in sorted(series, key=lambda s: s['key']):
+            w.writerows([s['key'], m['t']['table_id'], s['first_seen']] for m in s['mem'])
     series.sort(key=lambda s: (s['org'], title_for(s, pk), s['key']))
     save_cache(parsed, cache)
 
@@ -899,6 +972,7 @@ def run(parsed, catalog, debug=False):
         stats['dup'] += dup
         stats['dup_content'] += dupc
         stats['repeated'] += rep_c
+        stats['repeated_any'] = stats.get('repeated_any', 0) + sum(1 for m in mem if m.get('rep_any'))
         # weak joins for review: pairs of consecutive different signatures
         tids = {m['t']['table_id'] for m in mem}
         for (a, b), (sc, nm) in joins.items():
@@ -929,6 +1003,11 @@ def run(parsed, catalog, debug=False):
         w = csv.writer(fh)
         w.writerow(['series_id', 'title', 'organization', 'score', 'matched', 'table_a', 'table_b', 'columns_a', 'columns_b'])
         w.writerows(review)
+    if keys_from:
+        stats['keys_old'] = len(load_old_keys(keys_from))
+        stats['keys_kept'] = stats['keys_old'] - len(lost)
+        stats['keys_lost'] = dict(collections.Counter(lost.values()))
+        log.info('keys lost: %s', json.dumps(lost))
     cnt_kind = collections.Counter(kinds.values())
     cnt_tier = collections.Counter(tiers.values())
     stats.update(materialize_seconds=round(t_mat, 1), materialize_skipped=skipped, cache_hits=hits, tables=len(tabs), kinds=dict(cnt_kind), tiers=dict(cnt_tier), translations=len(trans), review_rows=len(review),
@@ -951,10 +1030,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--parsed', required=True)
     ap.add_argument('--catalog', required=True)
+    ap.add_argument('--keys-from', help='series-keys.csv of an earlier run: a series with half or more of the members of an old key takes that key')
     ap.add_argument('--debug', action='store_true')
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO, format='%(asctime)s %(message)s')
-    print(json.dumps(run(a.parsed, a.catalog, a.debug), indent=1))
+    print(json.dumps(run(a.parsed, a.catalog, a.debug, a.keys_from), indent=1))
 
 
 if __name__ == '__main__':
