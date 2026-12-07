@@ -22,7 +22,11 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
   - [x] **P10a — Parse spike.** Done 2026-12-07. Brief: `docs/briefs/P10a-parse-spike.md`. 320 requests, 120 MB kept on DCx2. Result: 89% of wave-1 files give a good table; header rule right on 85% (tuned) and 75% (hold-out). Numbers: `data/data.gov.ro/spike-p10a/summary.json`; entry in `docs/ACTIVITY.md`. Script: `tools/parse-spike.py`.
   - [~] **P10b1 — Wave 1 mirror.** Tabular files of 10 MB or less, in datasets with a resource created since 2025 (owner chose 2025 over 2023, 2026-12-07): 5,797 requests, about 1.7 GB, on geana. Brief: `docs/briefs/P10b-mirror-files.md`.
   - [ ] P10b1+ — the same for datasets active in 2023-2024 (3,416 files, about 0.8 GB). Needs the owner's yes.
-  - [~] **P10c — Parse files to tables.** Brief: `docs/briefs/P10c-parse-tables.md`. First round on the 320 spike files.
+  - [~] **P10c — Parse files to tables.** Brief: `docs/briefs/P10c-parse-tables.md`. First round on the 320 spike files: done 2026-12-07 (`parse-tables.py`; 268 ok, 29 no_table, 515 tables). Open: Opus review; run on the P10b mirror; decide how to handle files with no table (see the activity log).
+  - [ ] P10c follow-up: store blocks with no header row (generated names `col_<n>`, low confidence) instead of dropping them. Example: the second block of 5d6b1647 (33 rows) is lost now.
+  - [ ] P10c follow-up: read Romanian number formats (`1.234,56`, `12,5%`) as numbers, and keep the source text. Now these columns stay text, so the API cannot filter or sort them as numbers.
+  - [ ] P10c follow-up: calibrate the confidence score on wave-1 tables (now a priori; on 49 labeled files, 5 of 9 under 0.7 were wrong, 0 of 40 at 0.7 or more).
+  - [ ] P10c follow-up: the view `anpm_air_quality` stores absolute paths; the API needs paths relative to the output folder.
   - [ ] P10b2 — Wave 2: the other small tabular files (9,890 requests, about 1 GB). P10b3 — Wave 3: ANPM XML (16,606 requests).
   - [ ] P10x — Deferred (owner, 2026-12-07): 594 tabular files over 10 MB, about 61 GB (ONRC, SEAP, MJ, MS, MFP, education). Streaming parse; agree on an owner with `institutii-publice` for ONRC, MF and SEAP.
   - [ ] P10d — API and MCP on the Mac; then a deploy decision (Hetzner is small).

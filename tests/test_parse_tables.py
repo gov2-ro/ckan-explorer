@@ -1,0 +1,187 @@
+"""Tests for parse-tables.py (no network). Run: python3 -m unittest discover tests
+Tests that need duckdb or python-calamine skip when the module is missing."""
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("pt", os.path.join(HERE, "..", "parse-tables.py"))
+pt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pt)
+
+try:
+    import duckdb  # noqa: F401
+except ImportError:
+    duckdb = None
+try:
+    import python_calamine  # noqa: F401
+except ImportError:
+    python_calamine = None
+
+
+def mini_xlsx(path, rows):
+    """A minimal XLSX with one sheet; text cells are inline strings."""
+    def cell(r, c, v):
+        ref = '%s%d' % (chr(65 + c), r + 1)
+        if isinstance(v, (int, float)):
+            return '<c r="%s"><v>%s</v></c>' % (ref, v)
+        return '<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, v)
+    body = ''.join('<row r="%d">%s</row>' % (r + 1, ''.join(cell(r, c, v) for c, v in enumerate(row) if v is not None))
+                   for r, row in enumerate(rows))
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                   '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+        z.writestr('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" '
+                   'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" '
+                   'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % body)
+
+
+def data_rows(n, start=1):
+    return [['Alba', 10 * i, 5 + i, 'x%d' % i] for i in range(start, start + n)]
+
+
+HDR = ['Judet', 'Populatie', 'Suprafata', 'Cod']
+
+
+class TestParseTables(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sniff_xlsx_named_xls(self):
+        p = os.path.join(self.tmp, 'data.xls')
+        mini_xlsx(p, [HDR] + data_rows(3))
+        self.assertEqual(pt.sniff(p), 'xlsx')
+        q = os.path.join(self.tmp, 'doc.ods')
+        with zipfile.ZipFile(q, 'w') as z:
+            z.writestr('word/document.xml', '<x/>')
+        self.assertEqual(pt.sniff(q), 'docx')
+        r = os.path.join(self.tmp, 'a.xlsx')
+        with open(r, 'wb') as fh:
+            fh.write(b'%PDF-1.4 ...')
+        self.assertEqual(pt.sniff(r), 'pdf')
+        if python_calamine:
+            rows = pt.read_xl(p)[0][1]
+            self.assertEqual(pt.extract_tables(rows)[0]['sources'], HDR)
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_csv_cp1250_semicolon(self):
+        p = os.path.join(self.tmp, 'f.csv')
+        txt = 'Judeţ;Populaţia;Suprafaţa\nAlba;100;5,5\nArad;200;6,5\nBraşov;300;7,5\n'
+        open(p, 'wb').write(txt.encode('cp1250'))
+        rows, info = pt.read_csv_rows(p, self.tmp)
+        self.assertEqual(info['encoding'], 'cp1250')
+        t = pt.extract_tables(rows)[0]
+        self.assertEqual(t['sources'], ['Judeţ', 'Populaţia', 'Suprafaţa'])
+        self.assertEqual(t['names'], ['judet', 'populatia', 'suprafata'])
+        self.assertEqual(t['nrows'], 3)
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_csv_caret_delimiter_fallback(self):
+        p = os.path.join(self.tmp, 'f.csv')
+        lines = ['Nume^Adresa, strada^Cod'] + ['Ion %d^Str. A, nr. %d^C%d' % (i, i, i) for i in range(6)]
+        open(p, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+        rows, info = pt.read_csv_rows(p, self.tmp)
+        t = pt.extract_tables(rows)[0]
+        self.assertEqual(t['ncols'], 3)
+        self.assertEqual(t['sources'][1], 'Adresa, strada')
+        self.assertEqual(t['nrows'], 6)
+
+    def test_title_rows_skipped_header_found(self):
+        rows = [['Raport anual 2020'], ['Sursa: Ministerul'], [], HDR] + data_rows(4)
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual((t['header_first'], t['header_last'], t['first_data_row']), (3, 3, 4))
+        self.assertIn('title_rows', t['issues'])
+        self.assertIn('Raport anual 2020', t['notes'])
+        self.assertEqual(t['nrows'], 4)
+
+    def test_two_row_header_joined(self):
+        rows = [['Judet', 'Populatie', None, 'Cod'], [None, 'urban', 'rural', None]] + [['Alba', 10 * i, 5 + i, 'x%d' % i] for i in range(1, 5)]
+        (t,) = pt.extract_tables(rows)
+        self.assertIn('multi_row_header', t['issues'])
+        self.assertEqual((t['header_first'], t['header_last']), (0, 1))
+        self.assertEqual(t['sources'], ['Judet', 'Populatie / urban', 'Populatie / rural', 'Cod'])
+        merged = pt.header_texts(rows, 0, 1, 4, [((0, 1), (0, 2))])
+        self.assertEqual(merged, ['Judet', 'Populatie / urban', 'Populatie / rural', 'Cod'])
+
+    def test_two_tables_in_one_sheet(self):
+        rows = [HDR] + data_rows(4) + [[], [], ['Alt tabel', 'Valoare', 'Unitate']] + [['A%d' % i, i, 'kg'] for i in range(4)]
+        ts = pt.extract_tables(rows)
+        self.assertEqual(len(ts), 2)
+        self.assertEqual(ts[0]['sources'], HDR)
+        self.assertEqual(ts[1]['sources'], ['Alt tabel', 'Valoare', 'Unitate'])
+        self.assertEqual((ts[0]['nrows'], ts[1]['nrows']), (4, 4))
+
+    def test_totals_row_flagged_not_dropped(self):
+        rows = [HDR] + data_rows(4) + [['Total', 100, 50, None]] + [['Nota: date provizorii', None, None, None]]
+        (t,) = pt.extract_tables(rows)
+        self.assertIn('totals_row', t['issues'])
+        self.assertIn('notes_below', t['issues'])
+        self.assertEqual(t['nrows'], 5)
+        self.assertEqual(t['cols'][0][-1], 'Total')
+        self.assertIn('date provizorii', t['notes'])
+
+    def test_float_and_duplicate_names(self):
+        rows = [['Judet', 2008.0, 2009.0, 'Valoare', 'Valoare', None, 'order', 'A', 'B', 'C', 'D']] + \
+               [['Alba', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] for _ in range(4)]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'][1:3], ['2008', '2009'])
+        self.assertEqual(t['names'], ['judet', 'c_2008', 'c_2009', 'valoare', 'valoare_2', 'col_6', 'order_', 'a', 'b', 'c', 'd'])
+        self.assertIn('float_header_names', t['issues'])
+
+    def test_anpm_no_readings_is_no_table(self):
+        p = os.path.join(self.tmp, 'file')
+        open(p, 'w').write('<?xml version="1.0"?><root xmlns="http://nepa.anpm.ro/air-quality"><station code="A" description="d">'
+                           '<parameter name="SO2" formula="SO2"/></station></root>')
+        rec, tabs, dp = pt.process_resource(None, self.tmp, self.tmp, 'rid', p, {}, {})
+        self.assertEqual((rec['status'], rec['error'], tabs), ('no_table', 'no_readings', []))
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_anpm_readings_view(self):
+        files = os.path.join(self.tmp, 'files', 'r1'); os.makedirs(files)
+        open(os.path.join(files, 'file'), 'w').write(
+            '<?xml version="1.0"?><root xmlns="http://nepa.anpm.ro/air-quality"><station code="A" description="d">'
+            '<parameter name="SO2" formula="SO2"><measurement date="2007-01-01T00:00:00" value="1.5" validated="1" certified="0" version="1"/>'
+            '</parameter></station></root>')
+        cat = os.path.join(self.tmp, 'cat.jsonl'); open(cat, 'w').write('')
+        out = os.path.join(self.tmp, 'out')
+        pt.run(os.path.join(self.tmp, 'files'), cat, out)
+        con = duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True)
+        self.assertEqual(con.execute('select resource_id, value from anpm_air_quality').fetchall(), [('r1', 1.5)])
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_incremental_skips_same_sha256(self):
+        files = os.path.join(self.tmp, 'files')
+        d = os.path.join(files, 'r1'); os.makedirs(d)
+        open(os.path.join(d, 'file'), 'w').write('Judet,Populatie,Suprafata\n' + ''.join('Alba,%d,%d.5\n' % (i, i) for i in range(6)))
+        cat = os.path.join(self.tmp, 'cat.jsonl')
+        open(cat, 'w').write(json.dumps(dict(id='p1', organization=dict(name='org'), resources=[dict(id='r1', format='CSV')])) + '\n')
+        out = os.path.join(self.tmp, 'out')
+        s1 = pt.run(files, cat, out)
+        self.assertEqual(s1.get('ok'), 1)
+        con = duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True)
+        self.assertEqual(con.execute('select package_id, organization, status from resources').fetchall(), [('p1', 'org', 'ok')])
+        self.assertEqual(con.execute('select name, type from columns order by position').fetchall(),
+                         [('judet', 'VARCHAR'), ('populatie', 'BIGINT'), ('suprafata', 'DOUBLE')])
+        con.close()
+        s2 = pt.run(files, cat, out)
+        self.assertEqual((s2.get('unchanged'), s2.get('ok')), (1, None))
+        open(os.path.join(d, 'file'), 'a').write('Arad,9,9.5\n')
+        s3 = pt.run(files, cat, out)
+        self.assertEqual(s3.get('ok'), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

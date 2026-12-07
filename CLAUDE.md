@@ -8,7 +8,7 @@ Python scripts that collect dataset metadata from public CKAN open-data portals 
 
 ## Running (preferred)
 
-Dependencies (install manually): `requests`, `tqdm`.
+Dependencies (install manually): `requests`, `tqdm`. `parse-tables.py` (P10) also needs `python-calamine` and `duckdb`; its tests skip without them.
 
 ```sh
 python fetch-datasets.py <ckan_instance_url> [--out DIR]   # default out: data/<hostname>/

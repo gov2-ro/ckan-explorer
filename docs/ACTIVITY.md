@@ -1,5 +1,33 @@
 # Activity
 
+## 2026-12-07 — P10c parse-tables.py, first round on the 320 spike files (Sonnet)
+
+**Done**
+- `parse-tables.py` (repo root) and `tests/test_parse_tables.py` (11 tests, no fixture files: the tests build XLSX, CSV and XML in a temp folder). Output on DCx2: `/Volumes/DCx2/gov2/data.gov.ro-p10a-spike/parsed/` (`catalog.duckdb`, `tables/`, `review.csv`).
+- Reused from the spike: header rule v2, the ANPM adapter, the format sniffing. New: all-sheet tables with notes, multi-row headers joined with " / " (merged ranges fill to the right), float and duplicate names, SQL-safe slugs, typed Parquet for clean columns, catalog tables `resources`, `tables`, `columns`, `datapusher`, view `anpm_air_quality`, `review.csv`, incremental skip, `--debug`.
+- Run on the 297 files that exist (23 of the 320 were not kept in P10a): 268 `ok`, 29 `no_table`, 0 `error`, 0 `skipped_large`. Real format of `ok`: xlsx 89, xls 81, ods 20, text (CSV) 65, xml 13. `no_table`: xlsx 11, xls 7, text 3, docx 1 (the ODS that is a Word file), xml 7 (`no_readings`).
+- 515 tables, 821,194 data rows, 4,200 columns. Parquet 21.3 MB against 124.8 MB of source (17%). Run time 32 s (2 s when nothing changed). 80,675 ANPM readings in the view.
+- Header accuracy: 34 of 40 labels and 10 of 12 hold-out labels (spike rule v2: 34 and 9). The two-column rule below was set on two tuning labels, so the hold-out gain is not evidence.
+- Confidence (a priori penalties, not fitted): 108 of 515 tables are under 0.7 (`review.csv`). On the 49 labeled files with a table: under 0.7: 9 files, 5 wrong; 0.7 or more: 40 files, 0 wrong. The other 3 wrong labels have no table, so they have no confidence. The sample is small; the order is the useful part, not the numbers.
+- DataPusher: 127 resources have a field list and a table; the header list is equal (normalised, same order) on 73, differs on 46, no table on 8. 79 have a Jaccard of 0.8 or more.
+
+**Hard**
+- `CalamineWorkbook.from_path` goes by the file extension. An XLSX named `.xls` fails ("Invalid OLE"). The spike hid this: its files are named `file`. The parser now opens the file by content (`from_filelike`). This matters for the P10b mirror, which keeps the original file name.
+- DuckDB `read_csv` failed on cells with line breaks when it wrote Parquet from a temporary CSV (auto line-end detection). The fix is `new_line='\r\n'`, `auto_detect=false`.
+- The sniffed CSV delimiter is wrong when a comma sits inside a cell (the `^` case). The parser now reads with the sniffed delimiter and with each of `, ; | ^ \t`, and keeps the most consistent result (modal width times the share of rows of that width).
+- Rule v2 alone gave 33 of 40: a header with one data row below was dropped, and the spike label fallback counted it right. A block with a header and one data row is now a table (`single_row`) only when the sheet has no other table.
+- Two labels (2a87549b, d40d0cf3) are key-value lists (text, code). The two-column rule needed "the longer column averages 20 characters or more" instead of "column 2". Cost: more 2-column text tables go to review (11 now).
+
+**Decided**
+- Notes below a table (rows with one cell) leave the data rows and go to the table `notes` column; a totals row stays in the data. The brief says "keep the rows"; the text is kept, but a note in a numeric column would break the column type. Cost of the alternative: more text columns.
+- A block with no header is not stored (the spike did the same). Its text goes to notes only when it is a title or note block. Cost: a headerless continuation of a table is lost (example 5d6b1647, second block of 33 rows).
+- Types: a column is typed only when all non-empty cells are one type (int, decimal with a dot, date, bool). `,` decimals, percents and mixed columns stay text; a number with a leading zero stays text. Cost of the alternative: wrong numbers.
+- Table path uses the sheet index, not the name: `tables/<resource>/<sheet>-<table>.parquet`. Sheet names come from untrusted files.
+- Extra columns in the catalog: `resources.parser_version` and `parsed_at`, `tables.reasons` and `notes`. The incremental skip needs the same sha256 and the same parser version.
+- The view `anpm_air_quality` has the absolute path of the output folder. Move the folder, and build the view again (run the script; it rebuilds the view).
+- ANPM Parquet columns are all text; the view casts `date` and `value`.
+- Assumed, not measured: confidence penalties (blank header cells 0.15, merged header 0.10, multi-row 0.10, short table 0.15, two-column list 0.4, transposed 0.3, others in the code). The `transposed` flag is a guess: 6 or more columns, few rows, unique text in the first column.
+
 ## 2026-12-07 — P10a parse spike (Sonnet)
 
 **Done**
