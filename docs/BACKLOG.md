@@ -34,6 +34,11 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
     - First round built 2026-12-07: `api.py`, `tests/test_api.py` (9 tests). Accepted (v0.20.0). Runs on the wave-1 output: startup 31 s for 14,580 views; queries 7-600 ms. Open: deploy decision. `/docs` walkthrough with live examples, and search without diacritics: done 2026-12-07 (v0.23.0). Follow-ups: typed numbers for Romanian formats (P10c); views are made at startup (0.7 s for 515 tables; make them lazy at 20,000+); no result cache.
   - [ ] P10d before any deploy: authentication or a per-client rate limit, an Origin allow-list, and lazy views for about 20,000 tables (now all views are made at startup: 31 s for 14,580 on the USB disk).
   - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.
+- [~] **P11 — Data explorer** (owner, 2026-12-07: "a UI that consumes this API"). Design: `docs/specs/P11-explorer.md`. Static pages served by `api.py`, vanilla JS, gov2 design system v0.19.2, Romanian copy.
+  - [~] P11a — Search, dataset, table grid, SQL page, and four API additions. Brief: `docs/briefs/P11a-explorer.md`.
+  - [ ] P11b — Browser check (360 px, dark theme, 72 columns); column profile view.
+  - [ ] P11c — English copy; links between tables that share a key (needs P10e).
+  - [ ] P11d — Public deploy with the API. Needs the owner's yes.
 - [ ] **P9a — Filtered fetch.** `fetch-datasets.py` accepts `--q` and `--fq` (passed to `package_search`), so that the user can fetch one search or one organization.
 - [~] **P9b — Download resource files.** `tools/download-resources.py` (a first version takes a saved `package_search` JSON; the size preview and `HEAD` fallback are not done). A script reads `datasets.jsonl` and saves each resource file into one folder per dataset. It prints the total known size first (from the `size` field; HEAD request when `size` is missing). First use case: data.gov.ro, `q=seap e-licitatie achizitii publice`, organization `agentia-pentru-agenda-digitala-a-romaniei`.
 - [ ] Later: activate the large portals (ckan.govdata.de, data.gov.gr, data.gov.ie, data.overheid.nl, data.humdata.org) when development is stable. Check the URLs in `docs/reference/ckan-instances.csv` (API works, dataset count, CKAN version); choose portals to add.
