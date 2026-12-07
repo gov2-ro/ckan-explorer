@@ -1,5 +1,68 @@
 # Activity
 
+## 2026-12-08 — First blind question run of the MCP tools; Opus review of P12b
+
+**Done**
+- Accepted P12b (v0.32.0). API tests: 33 pass. Read the `query` code: every column name is checked, values go in as parameters, and only five functions are allowed.
+- Ran the 40 questions blind on v4. Four fresh Sonnet agents got 10 mixed questions each (question `i` to agent `i mod 4`), only the question texts, and only `tools/mcp-call.py` on port 8011. The questions were in a scratch folder, away from `eval/questions.json`.
+- Result: **37 of 40 right (92.5%)**. 226 tool calls (median 4 for each question, maximum 35). `run_sql` in 8 answers; 36 answers cite the source.
+
+  | Category | Right |
+  |---|---|
+  | One value | 8 of 8 |
+  | Filtered list | 6 of 6 |
+  | Group by | 7 of 8 |
+  | Over time | 8 of 8 |
+  | Top N | 4 of 4 |
+  | Must refuse | 4 of 6 |
+
+- The run is saved in `eval/runs/2026-12-08-v4-sonnet/` (answers and grade) as the baseline.
+- Fixed `tools/grade-eval.py`. It gave 70% at first, because it needed the period labels as written in the key (`2025-01`), read "T1 2023 289.031" as "1 202" and "3 289 031", and did not know "18,97 mld" or "CNAIR". After the fix it gives 92.5%, the same as the grade by hand. Control: the answers moved to the wrong questions give 0 of 40.
+- Wrote the brief `docs/briefs/P12b2-mcp-fixes.md`. Sent P12a3 one addition: trim the spaces around text cells ("Alba ", "DOLJ ").
+
+**Hard**
+- The 3 failures:
+  - q22: two files with the same period in the Achiziții publice series; the sum counts rows twice (1,926,950,093 against 1,917,158,107). The agent warned, but still gave the number.
+  - q37: the tool refused a sum on text amounts; the agent then summed by hand with `run_sql`.
+  - q39: the agent gave sums for each month where the key wants a refusal. This one is debatable.
+- `mcp-call.py --list` does not print the server instructions, so the agents never saw "do not work around a refusal with run_sql". A real MCP client gets them when it connects. q37 may pass with them.
+
+**Decided**
+- **Assumption: 92.5% is an upper bound.** The builder of the questions chose questions that the data can answer, and each agent learned over its 10 questions. Question set v2 (P12b2) comes from a different author, who starts from the dataset titles and does not see tier A.
+- **The P12b2 fixes follow the agents' friction notes:** same-title cards, one file for each period, context from the title rows and file names, a "no match" signal, units. Cost of other fixes first: the q11 type of question (35 calls) stays slow.
+- **The answers of each run are kept in `eval/runs/`**, because each release compares with them.
+
+## 2026-12-08 — P12b: MCP tools v2, question set, grader (Sonnet)
+
+**Done**
+- `api.py`: five tools replace the four old ones: `find_data`, `describe`, `column_values`, `query`, `run_sql` (all with `lang` `ro` or `en`). API tests: 33 (25 before; 8 new tool tests, the old tool-list test now lists the five tools); all pass.
+  - Refusals have `refused`, `code`, `reason` and `hint`. Codes: `unknown_id`, `unknown_column`, `unknown_op`, `unknown_function`, `bad_value`, `bad_argument`, `no_period`, `not_numeric`, `ambiguous_number`, `sql_error`, `rate_limit`.
+  - Every data answer has a `source` block and a `citation` sentence (RO or EN). A series cites up to 5 datasets and their count. With `period_from` or `period_to`, only the files in the range count.
+  - An answer is 20 KB of JSON or less. `fit` halves the longest list (rows, cards, values), then drops the column examples, then halves the columns, and sets `truncated`. A text cell is cut at 200 characters.
+  - The server instructions have 934 characters.
+- `tools/mcp-call.py` (client over streamable HTTP; `--list`, `--instructions`), `tools/grade-eval.py` (grader), `eval/questions.json` (40 questions), `eval/check-in-file.py` (recomputes 26 answers from the raw files in the mirror, without the parser).
+- Opus has not run the questions yet. I ran none through an assistant.
+
+**Measured** (v4 data, API on port 8011, Mac, warm file cache; one call each unless noted)
+- Startup 36-38 s, 16,530 views. `find_data` 0.06-0.14 s. `describe` of a table 0.18 s (0.01 s again). `describe` of the largest series (`c773d4c71d`, 408 files, 2.4 M rows) 1.3 s the first time, 0.2 s again. `query` with `group_by` on that series 0.05 s (the series is one Parquet file). Largest answer seen: 16.4 KB (that `describe`).
+- Question set: 40 questions; 30 RO and 10 EN. By category: one value 8, filtered list 6, group by 8, over time 8, top N 4, must refuse 6. 15 organizations; most questions for one organization: 4 (ANOFM, ANPM, ADR). 26 questions are checked in the source file (all 26 agree with the Parquet).
+- Grader dry run with 12 hand-made answers: right 6, partly 2, wrong 31 (28 have no answer, 3 are wrong values), refused 1.
+
+**Hard**
+- A dash for zero makes a column text. MAE series `210281659c` has it from 2024-Q1, so `numarservicii` is `VARCHAR` for the whole series. `query` refuses `sum` on it, also for 2023, where all files are numbers. The question set holds 3 such questions (q03, q24, q27). I did not change the rule (a sum on text stays refused).
+- Word match in `find_data`. My first version matched every word as a substring: "INA" matched "finanțare". Now a word of 4 letters or fewer matches as a whole word; a longer word loses its last 2 letters ("consulare" finds "consulară"). Before that fix, "participanți formare INA" gave AFCN series and not the INA table.
+- Two source files hold surprises. The mirror file `0ab29d86.../siruta_s1_2025.csv` is an xlsx. The AFCN file has 3 tables in one sheet (3 funding areas), so "media over 90" is not one table: q11 names the area. The Călărași payment series mix several payment lists under one title, so I dropped two questions on them.
+- I wrote `questions.json` into the parsed folder once, by mistake (the build script changes directory). I removed it. Nothing else in `data.gov.ro-parsed-v4/` changed.
+
+**Decided**
+- **A series is tier A when 80% of its non-duplicate files are tier A**, else tier B. On v4, 417 series have only tier-A files and 46 mix tiers. Cost of "all files must be tier A": a series with one weak file among many would be hidden.
+- **`query` and `describe` also open tier-B and tier-C ids, with a caveat.** Only `find_data` hides them. Cost of a refusal: an assistant that has an id from a link cannot read it; `run_sql` reads it anyway.
+- **`sum` and `avg` refuse every non-numeric column** (code `not_numeric`; `ambiguous_number` when the table has that issue). Cost of a cast: a wrong total with no warning.
+- **Extra argument `columns` in `query`** (the columns of a plain row listing). A table with 50 columns fills 20 KB with 5 rows without it.
+- **Refusal questions carry no organization** in `questions.json`, so that the limit of 4 questions per organization counts data questions only.
+- **The grader accepts the percent form of a share** (0.73 and 73). It applies only when the expected value is between 0 and 1 (q07). Cost: a wrong number that equals 100 times the share also passes.
+- **Grade `partly` for the right values without a citation.** The brief says the citation is part of the answer.
+
 ## 2026-12-07 — Opus review of P12a2; briefs P12a3 and P12b
 
 **Done**

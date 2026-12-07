@@ -159,14 +159,6 @@ class ApiTests(unittest.TestCase):
         self.assertIn(RID, s['resource_url'])
         self.assertEqual(self.client.get('/v1/health').json()['tables'], 2)
 
-    def test_mcp_lists_four_tools(self):
-        h = {'Accept': 'application/json, text/event-stream'}
-        r = self.client.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}, headers=h)
-        self.assertEqual(sorted(t['name'] for t in r.json()['result']['tools']), ['describe_table', 'query_rows', 'run_sql', 'search_tables'])
-        r = self.client.post('/mcp', headers=h, json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
-                                                    'params': {'name': 'query_rows', 'arguments': {'table_id': TID, 'filters': {'cui__gt': 100}}}})
-        self.assertIn('Gama SRL', r.json()['result']['content'][0]['text'])
-
     def test_explorer_pages_served_with_csp(self):
         for path in ('/', '/dataset.html', '/table.html', '/series.html', '/sql.html', '/css/explorer.css', '/js/state.js', '/assets/gov2/gov2.css'):
             r = self.client.get(path)
@@ -380,6 +372,129 @@ class _Small(unittest.TestCase):
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
         cls.tmp.cleanup()
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class McpToolTests(_Small):
+    """The five MCP tools (P12b) on the fixture: a series (two files, one with a totals row), a tier-A table and a tier-B table."""
+    H = {'Accept': 'application/json, text/event-stream'}
+    T3 = '33333333-3333-3333-3333-333333333333/0/0'
+
+    def tool(self, name, **args):
+        r = self.client.post('/mcp', headers=self.H, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})
+        return json.loads(r.json()['result']['content'][0]['text'])
+
+    def test_mcp_lists_five_tools(self):
+        r = self.client.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}, headers=self.H)
+        self.assertEqual(sorted(t['name'] for t in r.json()['result']['tools']), ['column_values', 'describe', 'find_data', 'query', 'run_sql'])
+        init = self.client.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+            'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}}}, headers=self.H)
+        self.assertLess(len(init.json()['result']['instructions']), 1500)
+
+    def test_mcp_find_data_series_first(self):
+        r = self.tool('find_data', query='plati')
+        self.assertEqual([(c['type'], c['id']) for c in r['cards']], [('series', SK)])      # the two member tables are not listed again
+        self.assertEqual((r['cards'][0]['period_from'], r['cards'][0]['period_to'], r['cards'][0]['files']), ('2024-01', '2024-02', 2))
+        r = self.tool('find_data', query='firme')                                      # 'firm' also matches a column name of the series files: a title match ranks first
+        self.assertEqual((r['cards'][0]['type'], r['cards'][0]['id']), ('table', TID))
+        self.assertEqual(r['cards'][0]['column_names'], ['firma', 'cui', 'valoare'])
+        self.assertEqual(self.tool('find_data', query='cui')['cards'][0]['type'], 'series')       # 3 letters: a whole word only; the series has the column name `cui`
+        self.assertEqual([c['type'] for c in self.tool('find_data', query='', limit=10)['cards']], ['series', 'table'])     # without words: series first
+        self.assertEqual(self.tool('find_data', query='plati', period='2030')['cards'], [])
+        self.assertEqual(len(self.tool('find_data', query='plati', period='2024-02')['cards']), 1)
+
+    def test_mcp_find_data_hides_tier_b(self):
+        self.assertEqual(self.tool('find_data', query='judete')['cards'], [])
+        r = self.tool('find_data', query='judete', include_unchecked=True)
+        self.assertEqual([c['tier'] for c in r['cards']], ['B'])
+        self.assertIn('nivel B', r['cards'][0]['caveats'][0])
+        self.assertEqual(self.tool('find_data', kind='nope')['code'], 'bad_argument')
+
+    def test_mcp_query_excludes_totals(self):
+        r = self.tool('query', id=self.T3, sort='firma')
+        self.assertEqual([x[0] for x in r['rows']], ['Alfa'])
+        self.assertNotIn('_total', r['columns'])
+        self.assertEqual((r['row_count'], r['totals_rows_excluded'], r['totals']), (1, 1, 'exclude'))
+        self.assertTrue(any('totals' in c for c in r['caveats']))
+        r = self.tool('query', id=self.T3, totals='include', sort='firma')
+        self.assertEqual([x[0] for x in r['rows']], ['Alfa', 'Beta'])
+        self.assertEqual(self.tool('query', id=self.T3, totals='only')['rows'][0][0], 'Beta')
+        d = self.tool('describe', id=self.T3)
+        self.assertEqual([x[0] for x in d['sample_rows']], ['Alfa'])
+        r = self.tool('query', id=TID, filters=[{'column': 'cui', 'op': 'ge', 'value': 200}, {'column': 'firma', 'op': 'contains', 'value': 'srl'}])
+        self.assertEqual([x[0] for x in r['rows']], ['Gama SRL'])
+        r = self.tool('query', id=TID, filters=[{'column': 'firma', 'op': 'in', 'value': ['Alfa SRL', 'Beta SA']}, {'column': 'cui', 'op': 'ne', 'value': 100}])
+        self.assertEqual([x[0] for x in r['rows']], ['Beta SA'])
+        self.assertTrue(any('column_values' in c for c in self.tool('query', id=TID, filters=[{'column': 'firma', 'op': 'eq', 'value': 'zzz'}])['caveats']))
+
+    def test_mcp_query_group_by_sum(self):
+        r = self.tool('query', id=SK, group_by=['period'], aggregates=[{'fn': 'sum', 'column': 'valoare'}, {'fn': 'count'}], sort='period')
+        self.assertEqual(r['columns'], ['period', 'sum_valoare', 'count'])
+        self.assertEqual(r['rows'], [['2024-01', 1.5, 1], ['2024-02', 8.0, 2]])        # the totals row of 2024-01 (2.5) is out
+        self.assertEqual(r['row_count'], 2)
+        r = self.tool('query', id=SK, aggregates=[{'fn': 'max', 'column': 'valoare'}], period_from='2024-02')
+        self.assertEqual(r['rows'], [[4.5]])
+        self.assertEqual(self.tool('query', id=SK, group_by=['period'], period_to='2024-01')['rows'], [['2024-01', 1]])
+        self.assertEqual(self.tool('query', id=SK, group_by=['denumire'], aggregates=[{'fn': 'sum', 'column': 'valoare'}])['rows'][0][0], 'Delta')   # default sort: the first aggregate, high first
+        self.assertEqual(self.tool('query', id=TID, period_from='2024')['code'], 'no_period')
+
+    def test_mcp_query_refuses_sum_on_text(self):
+        r = self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'cui'}])        # `cui` is text in the series
+        self.assertEqual((r['refused'], r['code']), (True, 'not_numeric'))
+        self.assertIn('hint', r)
+        self.assertEqual(self.tool('query', id=SK, aggregates=[{'fn': 'avg', 'column': 'denumire'}])['code'], 'not_numeric')
+        self.assertEqual(self.tool('query', id=SK, aggregates=[{'fn': 'min', 'column': 'cui'}])['rows'], [['100']])        # min and max are allowed on text
+        self.assertEqual(self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'nope'}])['code'], 'unknown_column')
+        self.assertEqual(self.tool('query', id=SK, aggregates=[{'fn': 'median', 'column': 'valoare'}])['code'], 'unknown_function')
+        self.assertEqual(self.tool('query', id=SK, filters=[{'column': 'valoare', 'op': 'like', 'value': 1}])['code'], 'unknown_op')
+        self.assertEqual(self.tool('query', id=TID, filters=[{'column': 'cui', 'op': 'eq', 'value': 'abc'}])['code'], 'bad_value')
+        self.assertEqual(self.tool('query', id='ffffffffff')['code'], 'unknown_id')
+        self.assertEqual(self.tool('describe', id='nope')['code'], 'unknown_id')
+        self.assertEqual(self.tool('query', id=SK, group_by=['period'], aggregates=[{'fn': 'count'}], sort='valoare')['code'], 'unknown_column')
+        self.assertIn('describe', self.tool('column_values', id=TID, column='firm')['hint'])
+
+    def test_mcp_describe_series_periods(self):
+        d = self.tool('describe', id=SK)
+        self.assertEqual((d['type'], d['kind'], d['tier'], d['files']), ('series', 'data', 'A', 2))
+        self.assertEqual((d['periods']['first'], d['periods']['last'], d['periods']['count'], d['periods']['gaps']), ('2024-01', '2024-02', 2, []))
+        self.assertEqual(d['duplicate_periods'], [])
+        cols = {c['name']: c for c in d['columns']}
+        self.assertEqual(cols['cui']['type'], 'VARCHAR')
+        self.assertEqual(cols['nota']['empty_share'], 0.333)       # 1 of 3 data rows lacks it (the totals row is not counted)
+        self.assertEqual(cols['denumire']['source_header'], 'firma')
+        self.assertEqual(len(d['sample_rows']), 3)
+        self.assertEqual(d['sql_view'], 's_' + SK)
+        self.assertTrue(any('coloanele s-au schimbat' in c for c in d['caveats']))
+        t = self.tool('describe', id=TID)
+        self.assertEqual([c['name'] for c in t['columns']], ['firma', 'cui', 'valoare'])
+        self.assertEqual(t['columns'][0]['source_header'], 'Firma')
+        self.assertEqual(t['columns'][2]['examples'], [5.5, 6.5])
+        self.assertEqual(self.tool('column_values', id=TID, column='firma')['distinct'], 3)
+        self.assertEqual(self.tool('column_values', id=SK, column='period')['values'], [{'value': '2024-02', 'count': 2}, {'value': '2024-01', 'count': 1}])
+
+    def test_mcp_answer_has_citation(self):
+        r = self.tool('query', id=TID)
+        self.assertEqual(r['citation'], 'Sursa: data.gov.ro, ORG-A, „Lista firme”, https://data.gov.ro/dataset/p1/resource/%s/download/f.csv. Licență: OGL-ROU-1.0.' % RID)
+        self.assertEqual(r['source']['licence'], 'OGL-ROU-1.0')
+        self.assertTrue(self.tool('query', id=TID, lang='en')['citation'].startswith('Source: data.gov.ro, ORG-A, "Lista firme", https://'))
+        self.assertTrue(self.tool('query', id=TID, lang='en')['citation'].endswith('Licence: OGL-ROU-1.0.'))
+        r = self.tool('query', id=SK, group_by=['period'])
+        self.assertIn('seria „Plati %s” din 2 seturi de date (primele 2:' % SK, r['citation'])
+        self.assertEqual((r['source']['datasets'], len(r['source']['dataset_list'])), (2, 2))
+        r = self.tool('query', id=SK, period_to='2024-01', group_by=['period'])
+        self.assertEqual(r['source']['datasets'], 1)               # only the files in the period range
+        for name, args in (('describe', {'id': SK}), ('column_values', {'id': TID, 'column': 'firma'}), ('run_sql', {'sql': 'select * from %s' % VIEW})):
+            self.assertIn('Sursa: data.gov.ro', self.tool(name, **args)['citation'], name)
+        self.assertIn('where not _total', self.tool('run_sql', sql='select 1')['totals_rows'])
+
+    def test_mcp_answer_size_cap(self):
+        r = self.tool('run_sql', sql="select repeat('x', 150) as c, i from range(1000) t(i)")
+        self.assertTrue(r['truncated'])
+        self.assertLessEqual(len(json.dumps(r, ensure_ascii=False)), 20 * 1024)
+        self.assertGreater(len(r['rows']), 10)
+        big = self.mod.fit({'rows': [['x' * 100] for _ in range(1000)], 'cards': [{'a': 'y' * 500}] * 100}, 20 * 1024)
+        self.assertLessEqual(len(json.dumps(big)), 20 * 1024)
+        self.assertEqual(self.tool('run_sql', sql='drop view x')['code'], 'sql_error')
 
 
 @unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
