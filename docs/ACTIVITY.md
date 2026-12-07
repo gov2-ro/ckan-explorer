@@ -15,6 +15,7 @@
 - Owner, 2026-12-07: the P10a spike goes ahead (about 320 requests), files on DCx2. The full mirror goes on geana.
 - Parse the files ourselves; keep the portal DataStore only as a reference. Cost of the alternative: a DataStore proxy covers 11%, with DataPusher headers.
 - Parquet plus DuckDB plus FastAPI, as `tempo-ins-dump`. Cost of the alternative (Datasette on SQLite): less code, but a second stack and a second full copy of the data.
+- Owner, 2026-12-07: postpone the very large files. Waves: small recent tabular files first (9,213 files, about 2.5 GB), then older small files, then ANPM XML; the 594 files over 10 MB (about 61 GB) are deferred (P10x). Cost: the ONRC, SEAP and MJ registers come last, and they are among the most-used data.
 
 ## 2026-12-07 — P8 fetch-fields.py built and run
 

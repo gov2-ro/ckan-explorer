@@ -20,7 +20,9 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 - [ ] P8 follow-up: show the `sample` rows in the P7 fields UI, so that a reader sees when DataPusher took a title row as the header.
 - [~] **P10 — data.gov.ro as a data API** (session goal, 2026-12-07). Design: `docs/specs/P10-data-api.md`. Pipeline: file mirror, parse to Parquet tables, FastAPI + DuckDB + MCP (the `tempo-ins-dump` stack).
   - [~] **P10a — Parse spike.** Brief: `docs/briefs/P10a-parse-spike.md`. 320 sample files, about 320 requests, under 300 MB, on DCx2. Owner approved 2026-12-07. Measures the share of files that parse into clean tables.
-  - [ ] Waits for owner: **P10b — Full mirror.** About 36,000 requests, up to 30 GB (tabular files under 100 MB, ANPM XML). Disk: geana (owner, 2026-12-07; 186 GB free). Go after the P10a numbers.
+  - [ ] Waits for owner: **P10b1 — Wave 1 mirror.** Tabular files of 10 MB or less, in datasets with a resource created since 2023: 9,213 requests, about 2.5 GB, on geana (owner, 2026-12-07). Go after the P10a numbers.
+  - [ ] P10b2 — Wave 2: the other small tabular files (9,890 requests, about 1 GB). P10b3 — Wave 3: ANPM XML (16,606 requests).
+  - [ ] P10x — Deferred (owner, 2026-12-07): 594 tabular files over 10 MB, about 61 GB (ONRC, SEAP, MJ, MS, MFP, education). Streaming parse; agree on an owner with `institutii-publice` for ONRC, MF and SEAP.
   - [ ] P10c — Parse all to Parquet and a catalog DuckDB.
   - [ ] P10d — API and MCP on the Mac; then a deploy decision (Hetzner is small).
   - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.

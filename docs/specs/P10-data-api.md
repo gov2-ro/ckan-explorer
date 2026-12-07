@@ -42,6 +42,22 @@ catalog (fetch-datasets.py, weekly)  ->  file mirror (download, incremental)
    - MCP: search, describe, query.
 6. **Keys (later).** Detect columns with CUI, SIRUTA, county and year values. Link them to `core-assets` (SIRUTA, counties) and `institutii-publice` (CUI). This makes joins across datasets possible.
 
+## Waves (owner, 2026-12-07: "postpone the very large datasets; focus on what we can use early")
+
+Measured on the catalog of 2026-12-07 (tabular formats; a file of unknown size counts at the median size of its format):
+
+| Size class | Files | Datasets | Estimated size |
+|---|---|---|---|
+| 10 MB or less | 14,552 | 3,302 | 3.42 GB |
+| Unknown size | 4,551 | 1,341 | 0.12 GB (median-based; can be higher) |
+| Over 10 MB, under 100 MB | 477 | 95 | 17.1 GB |
+| 100 MB or more | 117 | 54 | 44.0 GB |
+
+- The small files are 97% of the tabular files and about 5% of the bytes.
+- The download reads a file of unknown size up to 10 MB. If the file is larger, the download stops, and the resource goes to P10x.
+- Wave 1 keeps recent data: datasets with a resource created since 2023-01-01. That gives 9,213 files, 1,920 datasets and 82 organizations; 2,712 of the files are also in the portal DataStore. Other cuts: since 2025, 5,797 files; since 2021, 13,061 files.
+- The large files of ONRC, MF and SEAP are already inputs of `institutii-publice`. P10x must agree on one owner for them with that project.
+
 ## Decisions
 
 | Decision | Rationale | Cost of the alternative |
@@ -49,6 +65,7 @@ catalog (fetch-datasets.py, weekly)  ->  file mirror (download, incremental)
 | Parse the files ourselves; do not depend on the portal DataStore. | The DataStore covers 11%, and DataPusher reads only the first sheet and the first row. | A proxy to `datastore_search` is a few lines, but it covers 11% with poor headers. We keep the DataStore as a reference to measure our parser (P8 output). |
 | Parquet per table plus DuckDB, served by FastAPI. | It is the stack of `tempo-ins-dump`: the MCP service and the deploy templates exist. Parquet files are compact and can also be a bulk download. | Datasette on SQLite gives a full JSON API and a UI with no code. But it is a second stack, and SQLite holds a second full copy of the data. |
 | `python-calamine` for all spreadsheet formats. | One fast reader for XLS, XLSX and ODS. It reads all sheets. | `openpyxl` plus `xlrd` plus `odfpy`: three readers, slower. |
+| Waves by size and age: small, recent files first; files over 10 MB deferred (P10x). | The first API needs about 2.5 GB and one simple parser. The large files hold 95% of the bytes and most of the technical risk. | A full mirror first: about 65 GB, and the API waits for the hardest files. |
 | Heuristic header detection first; an LLM only for the failures, and only if the spike shows a need. | No paid calls for 19,000 files. | An LLM for each file gives better headers, but it costs money and needs the owner's yes. |
 | A family adapter for ANPM air-quality XML. | One schema covers 42% of all resources. | A generic XML flattener gives poor tables for nested XML. |
 | Licence and source URL on every API answer. | Most datasets use OGL-ROU-1.0 or CC BY. Both need attribution. | None. |
@@ -59,7 +76,10 @@ catalog (fetch-datasets.py, weekly)  ->  file mirror (download, incremental)
 |---|---|---|---|
 | P8 | DataStore headers and sample rows (running) | about 96 requests | no |
 | P10a | Parse spike on a sample: measure what we can parse, by format. Files on DCx2. | about 320 requests, under 300 MB | approved 2026-12-07 |
-| P10b | Full mirror of the tabular files under 100 MB, plus the ANPM XML. Disk: geana. | about 36,000 requests, up to 30 GB | **yes**, after the P10a numbers |
+| P10b1 | **Wave 1:** tabular files of 10 MB or less, in datasets with a resource created since 2023-01-01. Disk: geana. | 9,213 requests, about 2.5 GB | **yes**, after the P10a numbers |
+| P10b2 | Wave 2: the other tabular files of 10 MB or less (older datasets). | 9,890 requests, about 1 GB | yes |
+| P10b3 | Wave 3: ANPM air-quality XML (history 2007-2014, one adapter). | 16,606 requests, small files | yes |
+| P10x | **Deferred:** the 594 tabular files over 10 MB (about 61 GB; ONRC, SEAP, MJ, MS, MFP, education). They need streaming parse and more memory. | 594 requests, about 61 GB | yes |
 | P10c | Parse all; Parquet and the catalog DuckDB | local | no |
 | P10d | API and MCP on the Mac; then a deploy decision | local | deploy needs a yes |
 | P10e | Key columns and links to `core-assets` and `institutii-publice` | local | no |
