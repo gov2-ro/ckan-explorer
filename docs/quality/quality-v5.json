@@ -1,0 +1,5316 @@
+{
+ "meta": {
+  "generated": "2026-12-08T01:48:40",
+  "asof": "2026-12-08",
+  "catalog": "data/data.gov.ro/datasets.jsonl",
+  "manifest": "/Volumes/geana/NAS-devbox/gov2/data.gov.ro-mirror/manifest.jsonl",
+  "parsed": "/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v5",
+  "since": "2025-01-01",
+  "max_mb": 10,
+  "seconds": 1.2
+ },
+ "funnel": {
+  "source": "catalog jsonl (resources, formats), manifest.jsonl (status), catalog.duckdb (resources, tables), enrich.duckdb (table_class)",
+  "steps": [
+   {
+    "step": "datasets",
+    "count": 5277
+   },
+   {
+    "step": "resources",
+    "count": 39996
+   },
+   {
+    "step": "tabular resources (declared csv, xls, xlsx, ods; dots and case ignored)",
+    "count": 19695,
+    "lost_before": 20301,
+    "lost_reason": "other formats (xml, pdf, netcdf, txt, ...)"
+   },
+   {
+    "step": "in download scope (created since 2025-01-01, size known and <= 10 MB, or unknown)",
+    "count": 5780,
+    "lost_before": 13915,
+    "lost_reasons": {
+     "dataset has no resource created since 2025-01-01": 13617,
+     "known size over 10 MB": 283,
+     "no URL": 15
+    }
+   },
+   {
+    "step": "manifest rows (files requested)",
+    "count": 5780,
+    "note": "may differ from scope: the manifest is the truth for what the mirror tried"
+   },
+   {
+    "step": "downloaded (status ok)",
+    "count": 5753,
+    "lost_before": 27,
+    "lost_reasons": {
+     "error: TimeoutError('The read operation timed out')": 2,
+     "too_large: ": 21,
+     "http_error: HTTP Error 500: Internal Server Error": 1,
+     "http_error: HTTP Error 404: Not Found": 1,
+     "error: URLError(gaierror(8, 'nodename nor servname provided, or not": 1,
+     "http_error: HTTP Error 503: Service Unavailable": 1
+    }
+   },
+   {
+    "step": "parsed with one table or more",
+    "count": 5708,
+    "lost_before": 45,
+    "lost_reasons": {
+     "ok in manifest, status in catalog.duckdb: no_table no_table": 42,
+     "ok in manifest, status in catalog.duckdb: no_table not_a_table:html": 2,
+     "ok in manifest, status in catalog.duckdb: no_table not_a_table:docx": 1
+    },
+    "note": "0 downloaded files are not in catalog.duckdb (another parse scope)"
+   },
+   {
+    "step": "tables",
+    "count": 16530
+   },
+   {
+    "step": "tier A tables",
+    "count": 8851,
+    "share_of_tables": 53.5,
+    "lost_before": 7679,
+    "lost_reasons": {
+     "B: confidence N is under N": 1811,
+     "fragment: no header": 1308,
+     "fragment: N data rows": 1255,
+     "layout: N columns are dates": 589,
+     "layout: issue years_as_columns": 409,
+     "lookup: code column N, N label columns, no measures": 387,
+     "layout: issue transposed": 358,
+     "B: N leading text columns are mostly blank (a merged cell was not filled)": 337,
+     "B: N header cells look like data values (header taken from a data row)": 298,
+     "B: N columns hold data but have no header (col_N)": 273,
+     "B: N columns hold amounts as text": 169,
+     "layout: N column headers are periods (years, quarters or months)": 139,
+     "B: ambiguous numbers (comma or point)": 105,
+     "B: N header cells have a lost letter (? or U+FFFD in a word)": 95,
+     "C: confidence N is under N": 80
+    },
+    "note": "first reason of each table that is not tier A, numbers replaced by N"
+   }
+  ],
+  "tables_by_kind_tier": [
+   "data/A: 8589",
+   "data/B: 3092",
+   "fragment/C: 2563",
+   "layout/B: 1355",
+   "lookup/B: 382",
+   "lookup/A: 262",
+   "layout/C: 166",
+   "data/C: 80",
+   "text/B: 29",
+   "text/C: 7",
+   "lookup/C: 5"
+  ],
+  "tier_counts": {
+   "A": 8851,
+   "B": 4858,
+   "C": 2821
+  },
+  "tier_a_resources": 3730,
+  "tier_a_datasets": 531,
+  "tier_a_organizations": 56,
+  "datasets_with_a_tabular_resource": 4562,
+  "datasets_with_a_downloaded_resource": 771,
+  "datasets_with_a_table": 744,
+  "organizations_in_catalog": 131,
+  "resources_with_a_wrong_format_label": 67
+ },
+ "formats": {
+  "source": "catalog jsonl (declared), catalog.duckdb resources.real_format (detected from the first bytes), mirror files (CSV scan)",
+  "declared_label_variants": 64,
+  "declared_label_top": [
+   [
+    "XML",
+    18222
+   ],
+   [
+    "XLSX",
+    7936
+   ],
+   [
+    "XLS",
+    7067
+   ],
+   [
+    "CSV",
+    1962
+   ],
+   [
+    ".xlsx",
+    1892
+   ],
+   [
+    ".csv",
+    590
+   ],
+   [
+    "TXT",
+    516
+   ],
+   [
+    "",
+    249
+   ],
+   [
+    "PDF",
+    213
+   ],
+   [
+    "NetCDF",
+    196
+   ],
+   [
+    "ODT",
+    135
+   ],
+   [
+    "ODS",
+    133
+   ],
+   [
+    ".xls",
+    114
+   ],
+   [
+    "KMZ",
+    90
+   ],
+   [
+    "JSON",
+    69
+   ],
+   [
+    ".xml",
+    66
+   ],
+   [
+    "DOC",
+    61
+   ],
+   [
+    "zip, shp",
+    58
+   ],
+   [
+    "xml.",
+    56
+   ],
+   [
+    "word",
+    54
+   ],
+   [
+    ".odt",
+    50
+   ],
+   [
+    "DOCX",
+    37
+   ],
+   [
+    ".pdf",
+    37
+   ],
+   [
+    "xps",
+    34
+   ],
+   [
+    "ZIP",
+    22
+   ]
+  ],
+  "resources_with_dirty_label": 2817,
+  "resources_without_label": 249,
+  "declared_vs_detected": {
+   "xlsx | xlsx": 3672,
+   "xls | xls": 1295,
+   "csv | text": 636,
+   "ods | ods": 83,
+   "xlsx | xls": 35,
+   "xls | xlsx": 17,
+   "xlsx | ods": 4,
+   "csv | xlsx": 4,
+   "xls | text": 4,
+   "csv | html": 1,
+   "xlsx | docx": 1,
+   "xls | html": 1
+  },
+  "files_checked": 5753,
+  "files_with_wrong_label": 67,
+  "wrong_label_share": 1.2,
+  "wrong_label_by_kind": {
+   "XLSX -> xls": 35,
+   "XLS -> xlsx": 17,
+   "XLSX -> ods": 4,
+   "CSV -> xlsx": 4,
+   "XLS -> text": 4,
+   "CSV -> html": 1,
+   "XLSX -> docx": 1,
+   "XLS -> html": 1
+  },
+  "wrong_label_examples": {
+   "XLSX -> ods": [
+    {
+     "resource_id": "77545760-4638-4a19-ab57-eee8f3841527",
+     "url": "https://data.gov.ro/dataset/e8d22de4-f8ce-4b42-8561-98d2481ddef9/resource/77545760-4638-4a19-ab57-eee8f3841527/download/datagov-raport-date-din-modificare-contract_tii.ods",
+     "status": "ok"
+    },
+    {
+     "resource_id": "a7d800ba-34f4-43fe-b054-a3840a842cb3",
+     "url": "https://data.gov.ro/dataset/e8d22de4-f8ce-4b42-8561-98d2481ddef9/resource/a7d800ba-34f4-43fe-b054-a3840a842cb3/download/datagov-raport-invitatii-de-depunere-sad-cu-anunt-aferent_tii.ods",
+     "status": "ok"
+    },
+    {
+     "resource_id": "80a3d434-29c7-42eb-8d25-eb1457175101",
+     "url": "https://data.gov.ro/dataset/e8d22de4-f8ce-4b42-8561-98d2481ddef9/resource/80a3d434-29c7-42eb-8d25-eb1457175101/download/datagov-raport-anunturi-de-intiere-publicate_tii.ods",
+     "status": "ok"
+    }
+   ],
+   "CSV -> xlsx": [
+    {
+     "resource_id": "e2f30865-b185-44f7-b665-e1d65e66372e",
+     "url": "https://data.gov.ro/dataset/365981ac-c6f1-44d8-8ea6-8e231aa4c5b2/resource/e2f30865-b185-44f7-b665-e1d65e66372e/download/demersuri-i-actiuni-de-informare-i-contientizare-a-traficului-de-persoane-in-anul-2024.xlsx",
+     "status": "ok"
+    },
+    {
+     "resource_id": "2a9be5d1-f74f-40f1-b549-b6c6cfcda968",
+     "url": "https://data.gov.ro/dataset/06950cb3-41b7-48b8-91bb-4a329786d178/resource/2a9be5d1-f74f-40f1-b549-b6c6cfcda968/download/siruta_an_2025.csv",
+     "status": "ok"
+    },
+    {
+     "resource_id": "89d41977-c197-4a7c-a23e-5a2678bd4188",
+     "url": "https://data.gov.ro/dataset/9b68363c-55ac-418d-985e-9bb4746b9a67/resource/89d41977-c197-4a7c-a23e-5a2678bd4188/download/siruta_an_2024.csv",
+     "status": "ok"
+    }
+   ],
+   "XLS -> xlsx": [
+    {
+     "resource_id": "2429975a-3b00-4914-8c6f-a0df0034b67a",
+     "url": "https://data.gov.ro/dataset/d34758a1-f8a1-42d1-a4bd-052f4f21fe7c/resource/2429975a-3b00-4914-8c6f-a0df0034b67a/download/lista-depozitelor-municipale-conforme-cu-prevederile-legislative-ianuarie_2023.xlsx",
+     "status": "ok"
+    },
+    {
+     "resource_id": "5fff0d5c-80a4-46ba-ac6e-ddc9475186e3",
+     "url": "https://data.gov.ro/dataset/a5898377-19b8-41c8-a934-4554dc7f9abe/resource/5fff0d5c-80a4-46ba-ac6e-ddc9475186e3/download/bwd_season2024_ro.xlsx",
+     "status": "ok"
+    },
+    {
+     "resource_id": "4564d664-e136-4849-bb61-8a9b5c8a47f6",
+     "url": "https://data.gov.ro/dataset/4427126e-a12f-404f-a203-3dc785e46ddd/resource/4564d664-e136-4849-bb61-8a9b5c8a47f6/download/c.u-august-2025-site.xlsx",
+     "status": "ok"
+    }
+   ],
+   "XLSX -> xls": [
+    {
+     "resource_id": "fe1168c8-cc93-4bd1-9e74-d65bef1ab102",
+     "url": "https://data.gov.ro/dataset/feebdc4f-33ee-433c-a76d-5a4b44154ee0/resource/fe1168c8-cc93-4bd1-9e74-d65bef1ab102/download/buget-2019-sggactivitate-proprie.xls",
+     "status": "ok"
+    },
+    {
+     "resource_id": "d81722f5-db1c-4638-ac1a-01dd13a8ef2f",
+     "url": "https://data.gov.ro/dataset/6c62a17e-8138-44b4-beed-c3d1db4551b0/resource/d81722f5-db1c-4638-ac1a-01dd13a8ef2f/download/platianlfebruarie2016.xls",
+     "status": "ok"
+    },
+    {
+     "resource_id": "efca9b19-b7d1-4ab5-8ede-41c90f9abf89",
+     "url": "https://data.gov.ro/dataset/e0cf7ffc-1fa0-4ffb-a82f-c83981d81f21/resource/efca9b19-b7d1-4ab5-8ede-41c90f9abf89/download/datagov-date-din-modificare-contract-tiii-2025.xls",
+     "status": "ok"
+    }
+   ],
+   "CSV -> html": [
+    {
+     "resource_id": "5ffea805-5fa6-493c-840d-ed2458d4df4f",
+     "url": "https://odp.meteoromania.ro/station_data_series/climate/daily/",
+     "status": "no_table"
+    }
+   ],
+   "XLSX -> docx": [
+    {
+     "resource_id": "643c3170-ce60-4016-8685-8a0d628f8287",
+     "url": "https://data.gov.ro/dataset/68025557-2a2b-454b-80a9-bf8fc1e7a556/resource/643c3170-ce60-4016-8685-8a0d628f8287/download/paap-2026-1.docx",
+     "status": "no_table"
+    }
+   ],
+   "XLS -> text": [
+    {
+     "resource_id": "6e4492d7-b911-4d6f-921b-beeaf68ef078",
+     "url": "https://data.gov.ro/dataset/4b86d341-72e5-4c07-b074-d649c4da98f0/resource/6e4492d7-b911-4d6f-921b-beeaf68ef078/download/diriginti-format-deschis-2016-aprilie-2016.xls",
+     "status": "no_table"
+    },
+    {
+     "resource_id": "cd84544b-5990-45d8-802e-b3a5ba204a36",
+     "url": "https://data.gov.ro/dataset/44b490bd-a9c9-4e90-bf3e-6d44e411d01c/resource/cd84544b-5990-45d8-802e-b3a5ba204a36/download/laboratoare.xls",
+     "status": "no_table"
+    },
+    {
+     "resource_id": "e57035e1-9a6c-4e44-9d94-2ecd5d844d47",
+     "url": "https://data.gov.ro/dataset/44b490bd-a9c9-4e90-bf3e-6d44e411d01c/resource/e57035e1-9a6c-4e44-9d94-2ecd5d844d47/download/laboratoare-format-deschis-2016-aprilie-2016.xls",
+     "status": "no_table"
+    }
+   ],
+   "XLS -> html": [
+    {
+     "resource_id": "ccf24515-8614-48c7-a98f-faf970a878da",
+     "url": "https://data.gov.ro/dataset/216320f1-5369-4b60-83e4-5300df43b916/resource/ccf24515-8614-48c7-a98f-faf970a878da/download/formular1_2025.xls",
+     "status": "no_table"
+    }
+   ]
+  },
+  "wrong_label_not_parsed": 9,
+  "csv_encoding": {
+   "source": "first file of each mirror folder whose detected format is text; 0.3 s",
+   "counts": {
+    "ascii only": 366,
+    "not utf-8 (single-byte code page, for example cp1250)": 182,
+    "utf-8 with BOM": 86,
+    "utf-8": 6
+   },
+   "examples": {
+    "not utf-8 (single-byte code page, for example cp1250)": [
+     {
+      "resource_id": "3070e4aa-9373-40d5-a1a4-df88a9c70ead",
+      "url": "https://data.gov.ro/dataset/2f8824d8-07f2-4dc3-84a1-ebbaeb775b5e/resource/3070e4aa-9373-40d5-a1a4-df88a9c70ead/download/uwwtd-art.17-flaagglomerations.csv"
+     },
+     {
+      "resource_id": "0f5e0e7a-fef5-4e87-8d4d-6f3aa9ca10ca",
+      "url": "https://data.gov.ro/dataset/e8db8703-9525-465a-948b-bdaaac966575/resource/0f5e0e7a-fef5-4e87-8d4d-6f3aa9ca10ca/download/icc_202312.csv"
+     },
+     {
+      "resource_id": "2097c168-232b-4741-9ecd-018a89ac3e52",
+      "url": "https://data.gov.ro/dataset/4fb44d91-6671-463f-b75c-6b6073a4e6fc/resource/2097c168-232b-4741-9ecd-018a89ac3e52/download/vmg05-2019.csv"
+     }
+    ],
+    "utf-8 with BOM": [
+     {
+      "resource_id": "2136f7b4-5472-4b81-9cb5-39b2a26c2809",
+      "url": "https://data.gov.ro/dataset/02ee9ace-19cc-4ca3-b142-9aa9aa968ab3/resource/2136f7b4-5472-4b81-9cb5-39b2a26c2809/download/od_sucursale_alte_state_membre.csv"
+     },
+     {
+      "resource_id": "60d95e5b-b066-4973-9a33-f0d8ac7d0671",
+      "url": "https://data.gov.ro/dataset/6ab9c5c2-1808-4dc8-a7fa-7fd966314817/resource/60d95e5b-b066-4973-9a33-f0d8ac7d0671/download/n_caen.csv"
+     },
+     {
+      "resource_id": "124413b3-5a23-4329-bcbb-aeb58462a779",
+      "url": "https://data.gov.ro/dataset/334bfc2a-41bf-440d-abdc-ceb7624c3ff8/resource/124413b3-5a23-4329-bcbb-aeb58462a779/download/09-raport-privind-venit-minim-de-incluziune-septembrie-2025.csv"
+     }
+    ]
+   }
+  }
+ },
+ "defects": {
+  "source": "catalog.duckdb tables.issues and tables.reasons, columns.format; enrich.duckdb table_class.reasons. One table can have several defects.",
+  "tables_total": 16530,
+  "classes": {
+   "title_rows": {
+    "description": "Title or note rows above the header",
+    "tables": 10615,
+    "share_of_tables": 64.2,
+    "tables_tier_a": 6333,
+    "tables_not_tier_a": 4282,
+    "examples": [
+     {
+      "table_id": "af80101a-1617-4965-a2a6-5c51a83428f2/8/0",
+      "organization": "ms",
+      "url": "https://data.gov.ro/dataset/b86a78a3-7f88-4b53-a94f-015082592466/resource/af80101a-1617-4965-a2a6-5c51a83428f2/download/transparenta_februarie_2023.xlsx",
+      "note": "title above the header: Numar persoane spitalizate / spital / zi"
+     },
+     {
+      "table_id": "bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/0/53",
+      "organization": "consiliul-judetean-arges",
+      "url": "https://data.gov.ro/dataset/2e2b3116-86b5-4c82-8a08-6d24176eed8f/resource/bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/download/program-jud-de-transport-persoane-cu-valabilitate-2014-2019-in-arges-completat.xlsx",
+      "note": "title above the header: AG 082 77.0 Curtea de Arges Atg. R.M.R Albesti Bratesti 15.0 13.0 10 1.0 06:00:00 06:30:00 05:30:00 06:00:00 1"
+     },
+     {
+      "table_id": "7fa4e8e2-c0cf-4fde-a1bf-0628eb8f3b70/5/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/7849db1d-5811-43f8-9856-d864e5d8206a/resource/7fa4e8e2-c0cf-4fde-a1bf-0628eb8f3b70/download/3-ianuarie-2025.xlsx",
+      "note": "title above the header: Stadiul contractelor de finantare semnate la nivelul Programului Interreg IPA Romania – Serbia (2021-2027) | N"
+     }
+    ]
+   },
+   "merged_or_multi_row_header": {
+    "description": "Merged or multi-row header",
+    "tables": 4033,
+    "share_of_tables": 24.4,
+    "tables_tier_a": 1052,
+    "tables_not_tier_a": 2981,
+    "examples": [
+     {
+      "table_id": "a70177df-0ee9-4bb0-9084-5425e04a03d7/3/0",
+      "organization": "ms",
+      "url": "https://data.gov.ro/dataset/95415eed-1aa1-43cf-a552-46237fd86c07/resource/a70177df-0ee9-4bb0-9084-5425e04a03d7/download/mecanism-feedback-pacient-luna-2023-03.xls",
+      "note": "header of several rows or merged cells: "
+     },
+     {
+      "table_id": "bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/0/53",
+      "organization": "consiliul-judetean-arges",
+      "url": "https://data.gov.ro/dataset/2e2b3116-86b5-4c82-8a08-6d24176eed8f/resource/bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/download/program-jud-de-transport-persoane-cu-valabilitate-2014-2019-in-arges-completat.xlsx",
+      "note": "header of several rows or merged cells: AG 082 77.0 Curtea de Arges Atg. R.M.R Albesti Bratesti 15.0 13.0 10 1.0 06:00:00 06:30:00 05:30:00 06:00:00 1"
+     },
+     {
+      "table_id": "2eb8cb7d-8272-4400-b3ab-bfa43cf1cd05/1/1",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/a583d5b2-ff4a-491e-bf94-9df6bdc784e7/resource/2eb8cb7d-8272-4400-b3ab-bfa43cf1cd05/download/13-octombrie-2023.xlsx",
+      "note": "header of several rows or merged cells: "
+     }
+    ]
+   },
+   "code_rows": {
+    "description": "A row of column codes under or in place of the header",
+    "tables": 992,
+    "share_of_tables": 6.0,
+    "tables_tier_a": 395,
+    "tables_not_tier_a": 597,
+    "examples": [
+     {
+      "table_id": "1bd662e4-70f1-423f-826e-5f513ed4ec2e/0/0",
+      "organization": "casa-nationala-de-asigurari-de-sanatate",
+      "url": "https://data.gov.ro/dataset/c95b8a82-ddec-4284-a821-bbcebcdd3879/resource/1bd662e4-70f1-423f-826e-5f513ed4ec2e/download/radiologie-interventionala-chelt-trim-i-2025.xlsx",
+      "note": "a row of codes next to the header: Programul naţional de diagnostic şi tratament cu ajutorul aparaturii de înaltă performanţă | Subprogramul de r"
+     },
+     {
+      "table_id": "29fd9ec5-3428-42ed-8cd9-7e2c8a689a53/0/0",
+      "organization": "inspectoratul-de-stat-in-constructii",
+      "url": "https://data.gov.ro/dataset/0bd604b1-91cc-4462-af09-a7b35576cec2/resource/29fd9ec5-3428-42ed-8cd9-7e2c8a689a53/download/bilant-la-30.09.2017.xlsx",
+      "note": "a row of codes next to the header: BILANŢ BILANT | la data de 30.09.2017 | Anexa 1 | INSPECTORATUL DE STAT IN CONSTRUCTII -ISC | cod 01 lei | *) "
+     },
+     {
+      "table_id": "9f36d6c8-8833-47c7-8696-350b7092a9e3/0/0",
+      "organization": "mfe",
+      "url": "https://data.gov.ro/dataset/10767d4c-8398-4b60-b17a-aa526f55e946/resource/9f36d6c8-8833-47c7-8696-350b7092a9e3/download/stadiul-absorbtiei-po-2014-2020_04.03.2022-final.xlsx",
+      "note": "a row of codes next to the header: Stadiul absorbției pentru programele finanțate din Fondurile Europene Structurale şi de Investiţii (FESI), Fon"
+     }
+    ]
+   },
+   "totals_rows": {
+    "description": "A totals row inside the data",
+    "tables": 2917,
+    "share_of_tables": 17.6,
+    "tables_tier_a": 1659,
+    "tables_not_tier_a": 1258,
+    "examples": [
+     {
+      "table_id": "13714836-f18a-44b6-977b-f0f6c678e756/1/1",
+      "organization": "secretariatul-general-al-guvernului",
+      "url": "https://data.gov.ro/dataset/d639992a-6c5d-445c-a29e-941435ae7248/resource/13714836-f18a-44b6-977b-f0f6c678e756/download/executie-bugetara-aprilie-2023-sgg-activitate-proprie.xlsx",
+      "note": "a totals row among the data rows: Program: 0000000406 - Program de comunicare publica, promovare a intereselor romanesti peste hotare si optimiz"
+     },
+     {
+      "table_id": "1bd662e4-70f1-423f-826e-5f513ed4ec2e/0/0",
+      "organization": "casa-nationala-de-asigurari-de-sanatate",
+      "url": "https://data.gov.ro/dataset/c95b8a82-ddec-4284-a821-bbcebcdd3879/resource/1bd662e4-70f1-423f-826e-5f513ed4ec2e/download/radiologie-interventionala-chelt-trim-i-2025.xlsx",
+      "note": "a totals row among the data rows: Programul naţional de diagnostic şi tratament cu ajutorul aparaturii de înaltă performanţă | Subprogramul de r"
+     },
+     {
+      "table_id": "c0ae3d91-f223-476e-9086-38c3abcd1759/1/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/a2015ca9-6e26-49b8-afc1-45c469483896/resource/c0ae3d91-f223-476e-9086-38c3abcd1759/download/27-februarie-2026.xls",
+      "note": "a totals row among the data rows: SITUAȚIA | plăților PNRR efectuate în 27.02.2026 | MINISTERUL DEZVOLTARII, LUCRARILOR PUBLICE SI ADMINISTRATIE"
+     }
+    ]
+   },
+   "numbers_stored_as_text": {
+    "description": "Numbers stored as text with a thousands separator or a decimal comma (converted by the parser, or left as text)",
+    "tables": 608,
+    "share_of_tables": 3.7,
+    "tables_tier_a": 187,
+    "tables_not_tier_a": 421,
+    "examples": [
+     {
+      "table_id": "641024d2-baf5-49d4-85aa-0e95b406c660/4/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/170ad550-8bed-4d90-983c-074b4c0e28a6/resource/641024d2-baf5-49d4-85aa-0e95b406c660/download/30-ianuarie-2026.xlsx",
+      "note": "columns read as text, then converted (clean_number) | List of operations implemented under Interreg -IPA CBC Romania -Serbia Programme"
+     },
+     {
+      "table_id": "f561d5c1-1862-4f98-9b3f-86c0fe72367a/0/0",
+      "organization": "mfe",
+      "url": "https://data.gov.ro/dataset/0bcc579f-f9ac-4ead-954d-e7950e29d97d/resource/f561d5c1-1862-4f98-9b3f-86c0fe72367a/download/pocu-lista-proiectelor-contractate-la-30-septembrie-2022.xlsx",
+      "note": "amount columns left as text | LISTA PROIECTELOR CONTRACTATE - PROGRAMUL OPERATIONAL CAPITAL UMAN | Raportare c"
+     },
+     {
+      "table_id": "443b68ea-7703-430c-a0cd-9836818b0778/0/14",
+      "organization": "agentia-nationala-de-administrare-fiscala",
+      "url": "https://data.gov.ro/dataset/76247a0b-7c4e-4761-b3b0-c5892da58eff/resource/443b68ea-7703-430c-a0cd-9836818b0778/download/buletin-statistic-fiscal-nr-1-2025.xlsx",
+      "note": "columns read as text, then converted (clean_number, ro_decimal) | "
+     }
+    ]
+   },
+   "amounts_as_text_left": {
+    "description": "Amount columns left as text (tier-B reason; the parser could not convert them)",
+    "tables": 179,
+    "share_of_tables": 1.1,
+    "tables_tier_a": 0,
+    "tables_not_tier_a": 179,
+    "examples": [
+     {
+      "table_id": "641024d2-baf5-49d4-85aa-0e95b406c660/4/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/170ad550-8bed-4d90-983c-074b4c0e28a6/resource/641024d2-baf5-49d4-85aa-0e95b406c660/download/30-ianuarie-2026.xlsx",
+      "note": "amounts left as text (10 columns, 84 rows) | List of operations implemented under Interreg -IPA CBC Romania -Serbia Programme"
+     },
+     {
+      "table_id": "f561d5c1-1862-4f98-9b3f-86c0fe72367a/0/0",
+      "organization": "mfe",
+      "url": "https://data.gov.ro/dataset/0bcc579f-f9ac-4ead-954d-e7950e29d97d/resource/f561d5c1-1862-4f98-9b3f-86c0fe72367a/download/pocu-lista-proiectelor-contractate-la-30-septembrie-2022.xlsx",
+      "note": "amounts left as text (29 columns, 2715 rows) | LISTA PROIECTELOR CONTRACTATE - PROGRAMUL OPERATIONAL CAPITAL UMAN | Raportare c"
+     },
+     {
+      "table_id": "b9413326-42da-4661-ac19-8b950477678a/0/0",
+      "organization": "mj",
+      "url": "https://data.gov.ro/dataset/89317baa-c125-4ddb-8d40-8c0169b4597c/resource/b9413326-42da-4661-ac19-8b950477678a/download/situaie-contracte-site-pentru-trim-i-si-ii-din-anul-2022.xlsx",
+      "note": "amounts left as text (16 columns, 27 rows) | Centralizatorul achizițiilor publice – situația executării contractelor de achiz"
+     }
+    ]
+   },
+   "romanian_number_format": {
+    "description": "Romanian numbers (ro_thousands, ro_decimal, ro_percent)",
+    "tables": 381,
+    "share_of_tables": 2.3,
+    "tables_tier_a": 184,
+    "tables_not_tier_a": 197,
+    "examples": [
+     {
+      "table_id": "443b68ea-7703-430c-a0cd-9836818b0778/0/14",
+      "organization": "agentia-nationala-de-administrare-fiscala",
+      "url": "https://data.gov.ro/dataset/76247a0b-7c4e-4761-b3b0-c5892da58eff/resource/443b68ea-7703-430c-a0cd-9836818b0778/download/buletin-statistic-fiscal-nr-1-2025.xlsx",
+      "note": "columns read as text, then converted (clean_number, ro_decimal) | "
+     },
+     {
+      "table_id": "ead13a22-03c1-460d-8e0d-0646b01cc973/0/0",
+      "organization": "agentia-nationala-pentru-plati-si-inspectie-sociala",
+      "url": "https://data.gov.ro/dataset/e8db8703-9525-465a-948b-bdaaac966575/resource/ead13a22-03c1-460d-8e0d-0646b01cc973/download/icc_202506.csv",
+      "note": "columns read as text, then converted (clean_number, ro_thousands) | "
+     },
+     {
+      "table_id": "5378f5d2-815e-4f79-b3a6-ac44bf31be5a/0/0",
+      "organization": "agentia-nationala-pentru-ocuparea-fortei-de-munca",
+      "url": "https://data.gov.ro/dataset/789fa700-dba6-442d-a1d3-8eb56ee6898b/resource/5378f5d2-815e-4f79-b3a6-ac44bf31be5a/download/date-deschise-somaj-inreg-la-31-dec-2024-rata.csv",
+      "note": "columns read as text, then converted (ro_decimal, ro_thousands) | "
+     }
+    ]
+   },
+   "english_number_format": {
+    "description": "English thousands separator (en_thousands)",
+    "tables": 49,
+    "share_of_tables": 0.3,
+    "tables_tier_a": 3,
+    "tables_not_tier_a": 46,
+    "examples": [
+     {
+      "table_id": "78652af1-3ad2-4c57-b05b-007aa8948cb0/0/0",
+      "organization": "agentia-nationala-pentru-plati-si-inspectie-sociala",
+      "url": "https://data.gov.ro/dataset/4fb44d91-6671-463f-b75c-6b6073a4e6fc/resource/78652af1-3ad2-4c57-b05b-007aa8948cb0/download/vmg_202209.csv",
+      "note": "columns read as text, then converted (en_thousands) | Legend?: | 1 reprezint? beneficiarii (familii si persoane singure) curen?i propu"
+     },
+     {
+      "table_id": "4bfaa59b-b448-449b-96ed-3abd1beedbad/0/2",
+      "organization": "administratia-fondului-cultural-national",
+      "url": "https://data.gov.ro/dataset/7bef7481-7c03-4c4d-acdb-e7661b60972c/resource/4bfaa59b-b448-449b-96ed-3abd1beedbad/download/rezultate-sesiune-finantare-ii-2023-educatie-prin-cultura.ods",
+      "note": "columns read as text, then converted (en_thousands) | Legenda | Contestații soluționate | Componența comisiei de evaluare și selecție:"
+     },
+     {
+      "table_id": "ef809445-4b0f-444f-81c1-ab0a372bcfeb/0/0",
+      "organization": "administratia_nationala_apele_romane",
+      "url": "https://data.gov.ro/dataset/2f8824d8-07f2-4dc3-84a1-ebbaeb775b5e/resource/ef809445-4b0f-444f-81c1-ab0a372bcfeb/download/uwwtd-art.15-aglomerari.csv",
+      "note": "columns read as text, then converted (en_thousands) | "
+     }
+    ]
+   },
+   "dash_or_na_for_empty": {
+    "description": "A dash, n/a, IE or NE in a number column (clean_number)",
+    "tables": 2109,
+    "share_of_tables": 12.8,
+    "tables_tier_a": 1158,
+    "tables_not_tier_a": 951,
+    "examples": [
+     {
+      "table_id": "c7e62d60-5cc1-42fc-ac22-a014301e7ddc/0/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/123df5d0-e14e-4655-b56d-514e43ffccb2/resource/c7e62d60-5cc1-42fc-ac22-a014301e7ddc/download/23-octombrie-2026.xls",
+      "note": "columns read as text, then converted (clean_number) | ANGAJAMENTE BUGETARE 2014 | 6131.0 | 6132.0 | 6133.0 | 6134.0"
+     },
+     {
+      "table_id": "68071904-83eb-4d19-8751-269be8d16e80/0/4",
+      "organization": "mj",
+      "url": "https://data.gov.ro/dataset/77b4c992-a6b3-4a3d-913c-ba7d0743e6c9/resource/68071904-83eb-4d19-8751-269be8d16e80/download/5.-executori_judecatorestlunamart2022depublicatsite.xlsx",
+      "note": "columns read as text, then converted (clean_number) | Dajbog Geanina suspendat GALAȚI - -"
+     },
+     {
+      "table_id": "443b68ea-7703-430c-a0cd-9836818b0778/0/14",
+      "organization": "agentia-nationala-de-administrare-fiscala",
+      "url": "https://data.gov.ro/dataset/76247a0b-7c4e-4761-b3b0-c5892da58eff/resource/443b68ea-7703-430c-a0cd-9836818b0778/download/buletin-statistic-fiscal-nr-1-2025.xlsx",
+      "note": "columns read as text, then converted (clean_number, ro_decimal) | "
+     }
+    ]
+   },
+   "ambiguous_numbers": {
+    "description": "Comma or point is ambiguous",
+    "tables": 131,
+    "share_of_tables": 0.8,
+    "tables_tier_a": 0,
+    "tables_not_tier_a": 131,
+    "examples": [
+     {
+      "table_id": "ead13a22-03c1-460d-8e0d-0646b01cc973/0/0",
+      "organization": "agentia-nationala-pentru-plati-si-inspectie-sociala",
+      "url": "https://data.gov.ro/dataset/e8db8703-9525-465a-948b-bdaaac966575/resource/ead13a22-03c1-460d-8e0d-0646b01cc973/download/icc_202506.csv",
+      "note": "comma or point is ambiguous (6 columns, 42 rows) | "
+     },
+     {
+      "table_id": "94a09d28-875d-4f4a-b1eb-898641448b8e/0/0",
+      "organization": "agentia-nationala-pentru-ocuparea-fortei-de-munca",
+      "url": "https://data.gov.ro/dataset/1374fe56-0207-4daf-a51e-0ff05d7f3df9/resource/94a09d28-875d-4f4a-b1eb-898641448b8e/download/varste.csv",
+      "note": "comma or point is ambiguous (8 columns, 43 rows) | "
+     },
+     {
+      "table_id": "ef809445-4b0f-444f-81c1-ab0a372bcfeb/0/0",
+      "organization": "administratia_nationala_apele_romane",
+      "url": "https://data.gov.ro/dataset/2f8824d8-07f2-4dc3-84a1-ebbaeb775b5e/resource/ef809445-4b0f-444f-81c1-ab0a372bcfeb/download/uwwtd-art.15-aglomerari.csv",
+      "note": "comma or point is ambiguous (44 columns, 3186 rows) | "
+     }
+    ]
+   },
+   "lost_letters_in_header": {
+    "description": "Header cells with a lost letter (? or U+FFFD): damaged encoding",
+    "tables": 95,
+    "share_of_tables": 0.6,
+    "tables_tier_a": 0,
+    "tables_not_tier_a": 95,
+    "examples": [
+     {
+      "table_id": "3010957d-85a9-4cdf-88d0-99a04405d902/0/0",
+      "organization": "autoritatea-nationala-de-reglementare-pentru-serviciile-comunitare-de-utilitati-publice",
+      "url": "https://data.gov.ro/dataset/f278ca7c-97c1-411d-be3d-2a83ab342739/resource/3010957d-85a9-4cdf-88d0-99a04405d902/download/evidenta-licente-valabile-23.12.2025.csv",
+      "note": "B: 1 header cells have a lost letter (? or U+FFFD in a word) | Eviden?a licen?elor valabile la data de 23.12.2025 | Direc?ia Reglement?ri, Auto"
+     },
+     {
+      "table_id": "78652af1-3ad2-4c57-b05b-007aa8948cb0/0/0",
+      "organization": "agentia-nationala-pentru-plati-si-inspectie-sociala",
+      "url": "https://data.gov.ro/dataset/4fb44d91-6671-463f-b75c-6b6073a4e6fc/resource/78652af1-3ad2-4c57-b05b-007aa8948cb0/download/vmg_202209.csv",
+      "note": "B: 4 header cells have a lost letter (? or U+FFFD in a word) | Legend?: | 1 reprezint? beneficiarii (familii si persoane singure) curen?i propu"
+     },
+     {
+      "table_id": "2f8bfd30-279d-4c03-9a39-58e97a5adfd0/0/0",
+      "organization": "agentia-nationala-pentru-ocuparea-fortei-de-munca",
+      "url": "https://data.gov.ro/dataset/83c4c3c7-29d2-4737-9e18-40e0e165fcef/resource/2f8bfd30-279d-4c03-9a39-58e97a5adfd0/download/masuri.csv",
+      "note": "B: 1 header cells have a lost letter (? or U+FFFD in a word) | FALSE"
+     }
+    ]
+   },
+   "wide_sparse": {
+    "description": "Sparse or empty columns, sparse header",
+    "tables": 3787,
+    "share_of_tables": 22.9,
+    "tables_tier_a": 1211,
+    "tables_not_tier_a": 2576,
+    "examples": [
+     {
+      "table_id": "3196cab5-3a50-4772-8ff3-6913df1c27f6/0/0",
+      "organization": "mj",
+      "url": "https://data.gov.ro/dataset/4cf005a9-a5e0-441b-accc-92eae8313620/resource/3196cab5-3a50-4772-8ff3-6913df1c27f6/download/29ian2024_uniuni.xlsx",
+      "note": "sparse or empty columns (14 columns, 799 rows) | "
+     },
+     {
+      "table_id": "a11ef433-1d26-47a9-b48e-b7815fc72cfd/1/1",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/8b4a9ddb-c527-4ef5-a53c-3a1d1887d5c1/resource/a11ef433-1d26-47a9-b48e-b7815fc72cfd/download/31-decembrie-2025.xlsx",
+      "note": "sparse or empty columns (9 columns, 88 rows) | "
+     },
+     {
+      "table_id": "bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/0/53",
+      "organization": "consiliul-judetean-arges",
+      "url": "https://data.gov.ro/dataset/2e2b3116-86b5-4c82-8a08-6d24176eed8f/resource/bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/download/program-jud-de-transport-persoane-cu-valabilitate-2014-2019-in-arges-completat.xlsx",
+      "note": "sparse or empty columns (7 columns, 13 rows) | AG 082 77.0 Curtea de Arges Atg. R.M.R Albesti Bratesti 15.0 13.0 10 1.0 06:00:0"
+     }
+    ]
+   },
+   "lost_header_cells": {
+    "description": "Blank header cells or no header (columns named col_N)",
+    "tables": 6197,
+    "share_of_tables": 37.5,
+    "tables_tier_a": 1592,
+    "tables_not_tier_a": 4605,
+    "examples": [
+     {
+      "table_id": "a70177df-0ee9-4bb0-9084-5425e04a03d7/3/0",
+      "organization": "ms",
+      "url": "https://data.gov.ro/dataset/95415eed-1aa1-43cf-a552-46237fd86c07/resource/a70177df-0ee9-4bb0-9084-5425e04a03d7/download/mecanism-feedback-pacient-luna-2023-03.xls",
+      "note": "blank header cells or no header (9 columns, 350 rows) | "
+     },
+     {
+      "table_id": "a11ef433-1d26-47a9-b48e-b7815fc72cfd/1/1",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/8b4a9ddb-c527-4ef5-a53c-3a1d1887d5c1/resource/a11ef433-1d26-47a9-b48e-b7815fc72cfd/download/31-decembrie-2025.xlsx",
+      "note": "blank header cells or no header (9 columns, 88 rows) | "
+     },
+     {
+      "table_id": "bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/0/53",
+      "organization": "consiliul-judetean-arges",
+      "url": "https://data.gov.ro/dataset/2e2b3116-86b5-4c82-8a08-6d24176eed8f/resource/bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/download/program-jud-de-transport-persoane-cu-valabilitate-2014-2019-in-arges-completat.xlsx",
+      "note": "blank header cells or no header (7 columns, 13 rows) | AG 082 77.0 Curtea de Arges Atg. R.M.R Albesti Bratesti 15.0 13.0 10 1.0 06:00:0"
+     }
+    ]
+   },
+   "header_taken_from_data": {
+    "description": "Header cells that look like data values",
+    "tables": 352,
+    "share_of_tables": 2.1,
+    "tables_tier_a": 0,
+    "tables_not_tier_a": 352,
+    "examples": [
+     {
+      "table_id": "bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/0/53",
+      "organization": "consiliul-judetean-arges",
+      "url": "https://data.gov.ro/dataset/2e2b3116-86b5-4c82-8a08-6d24176eed8f/resource/bef77aaf-c0c5-4f36-8705-e4fa8ccb5c56/download/program-jud-de-transport-persoane-cu-valabilitate-2014-2019-in-arges-completat.xlsx",
+      "note": "header taken from a data row (7 columns, 13 rows) | AG 082 77.0 Curtea de Arges Atg. R.M.R Albesti Bratesti 15.0 13.0 10 1.0 06:00:0"
+     },
+     {
+      "table_id": "abd16f79-c7a8-4aab-ad09-206c7030d07c/0/299",
+      "organization": "inspectoratul-de-stat-in-constructii",
+      "url": "https://data.gov.ro/dataset/b44a2e72-5c95-49f8-b4b8-c5ec8b9a24d2/resource/abd16f79-c7a8-4aab-ad09-206c7030d07c/download/lista-responsabili-tehnici-cu-executia-la-data-de-31.12.2015.xls",
+      "note": "header taken from a data row (6 columns, 16 rows) | "
+     },
+     {
+      "table_id": "572e328a-2d04-461f-8fab-c97b6cc51506/5/1",
+      "organization": "mmsc",
+      "url": "https://data.gov.ro/dataset/6b7e939f-965d-4de7-985f-bf38accfc1d4/resource/572e328a-2d04-461f-8fab-c97b6cc51506/download/inventarul-ges.xlsx",
+      "note": "header taken from a data row (9 columns, 96 rows) | Note: All footnotes for this table are given at the end of the table on sheet 4."
+     }
+    ]
+   },
+   "category_written_once": {
+    "description": "Category written once (merged cell or fill-down needed)",
+    "tables": 2471,
+    "share_of_tables": 14.9,
+    "tables_tier_a": 1217,
+    "tables_not_tier_a": 1254,
+    "examples": [
+     {
+      "table_id": "79d6779b-d754-47ee-b390-494b0986110e/4/0",
+      "organization": "ms",
+      "url": "https://data.gov.ro/dataset/95415eed-1aa1-43cf-a552-46237fd86c07/resource/79d6779b-d754-47ee-b390-494b0986110e/download/mecanism-feedback-pacient-luna-2018-11.xls",
+      "note": "a category cell written once, other rows blank (3 columns, 4 rows) | 4. A fost nevoie să cumpărați medicamente sau alte materiale sanitare?"
+     },
+     {
+      "table_id": "c7e62d60-5cc1-42fc-ac22-a014301e7ddc/0/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/123df5d0-e14e-4655-b56d-514e43ffccb2/resource/c7e62d60-5cc1-42fc-ac22-a014301e7ddc/download/23-octombrie-2026.xls",
+      "note": "a category cell written once, other rows blank (7 columns, 6171 rows) | ANGAJAMENTE BUGETARE 2014 | 6131.0 | 6132.0 | 6133.0 | 6134.0"
+     },
+     {
+      "table_id": "5d4b8b59-81e7-4c96-9393-6cecde861cf7/8/0",
+      "organization": "institutul-national-de-sanatate-publica",
+      "url": "https://data.gov.ro/dataset/36cc07b9-5c09-43d6-a11c-0f9b5fe20f92/resource/5d4b8b59-81e7-4c96-9393-6cecde861cf7/download/raport-national-calitatea-apei-potabile_final.xlsx",
+      "note": "a category cell written once, other rows blank (12 columns, 3109 rows) | MUNICIPIUL BUCUREȘTI fără neconmformități"
+     }
+    ]
+   },
+   "notes_below": {
+    "description": "Notes below the data",
+    "tables": 2876,
+    "share_of_tables": 17.4,
+    "tables_tier_a": 1750,
+    "tables_not_tier_a": 1126,
+    "examples": [
+     {
+      "table_id": "eae0ae0d-f50a-436c-854d-716205cd6645/0/1",
+      "organization": "ms",
+      "url": "https://data.gov.ro/dataset/95415eed-1aa1-43cf-a552-46237fd86c07/resource/eae0ae0d-f50a-436c-854d-716205cd6645/download/mecanism-feedback-pacient-luna-2023-06.xls",
+      "note": "notes below the data (4 columns, 1 rows) | Rata de răspuns 1.87% 10.51% 12.33%"
+     },
+     {
+      "table_id": "7fa4e8e2-c0cf-4fde-a1bf-0628eb8f3b70/5/0",
+      "organization": "mdrap",
+      "url": "https://data.gov.ro/dataset/7849db1d-5811-43f8-9856-d864e5d8206a/resource/7fa4e8e2-c0cf-4fde-a1bf-0628eb8f3b70/download/3-ianuarie-2025.xlsx",
+      "note": "notes below the data (12 columns, 30 rows) | Stadiul contractelor de finantare semnate la nivelul Programului Interreg IPA Ro"
+     },
+     {
+      "table_id": "5d4b8b59-81e7-4c96-9393-6cecde861cf7/8/0",
+      "organization": "institutul-national-de-sanatate-publica",
+      "url": "https://data.gov.ro/dataset/36cc07b9-5c09-43d6-a11c-0f9b5fe20f92/resource/5d4b8b59-81e7-4c96-9393-6cecde861cf7/download/raport-national-calitatea-apei-potabile_final.xlsx",
+      "note": "notes below the data (12 columns, 3109 rows) | MUNICIPIUL BUCUREȘTI fără neconmformități"
+     }
+    ]
+   },
+   "transposed_or_years_as_columns": {
+    "description": "Transposed table, or years as columns",
+    "tables": 773,
+    "share_of_tables": 4.7,
+    "tables_tier_a": 0,
+    "tables_not_tier_a": 773,
+    "examples": [
+     {
+      "table_id": "13714836-f18a-44b6-977b-f0f6c678e756/1/1",
+      "organization": "secretariatul-general-al-guvernului",
+      "url": "https://data.gov.ro/dataset/d639992a-6c5d-445c-a29e-941435ae7248/resource/13714836-f18a-44b6-977b-f0f6c678e756/download/executie-bugetara-aprilie-2023-sgg-activitate-proprie.xlsx",
+      "note": "transposed table or years as columns (7 columns, 3 rows) | Program: 0000000406 - Program de comunicare publica, promovare a intereselor rom"
+     },
+     {
+      "table_id": "93f6e160-d527-486e-97de-a4293aa705c3/0/2",
+      "organization": "mfp",
+      "url": "https://data.gov.ro/dataset/8e392ecd-3a95-41ad-9e26-ceb98d3ed301/resource/93f6e160-d527-486e-97de-a4293aa705c3/download/evdatorieguvconformueromanamai_2021.xls",
+      "note": "transposed table or years as columns (9 columns, 34 rows) | mil lei"
+     },
+     {
+      "table_id": "2283bf76-eacf-44b3-861f-8e76fbfab1f3/31/2",
+      "organization": "agentia-nationala-pentru-protectia-mediului",
+      "url": "https://data.gov.ro/dataset/c99311cf-5b7f-49ba-a3e8-d2409c904096/resource/2283bf76-eacf-44b3-861f-8e76fbfab1f3/download/annex_i_ro_1990-2024.xlsx",
+      "note": "transposed table or years as columns (36 columns, 7 rows) | "
+     }
+    ]
+   },
+   "csv_rows_lost_then_recovered": {
+    "description": "CSV rows that DuckDB could not read (recovered by the Python reader)",
+    "tables": 5,
+    "share_of_tables": 0.0,
+    "tables_tier_a": 5,
+    "tables_not_tier_a": 0,
+    "examples": [
+     {
+      "table_id": "f0b8cb1b-3f93-4faf-bcde-07c1b730e0c1/0/0",
+      "organization": "institutul-national-al-patrimoniului",
+      "url": "http://data.gov.ro/storage/f/2014-01-19T17%3A19%3A40.635Z/inp-ghidul-muzeelor-2014-01-19-2014-01-19.csv",
+      "note": "CSV rows that DuckDB dropped; the Python reader got them back (41 columns, 961 rows) | "
+     },
+     {
+      "table_id": "575f4b92-d0f4-4ce9-a5e9-4ee6c7e39a71/0/0",
+      "organization": "directia-permise-inmatriculari",
+      "url": "http://data.gov.ro/storage/f/2014-06-24T05%3A51%3A34.971Z/parc-auto-2012.csv",
+      "note": "CSV rows that DuckDB dropped; the Python reader got them back (6 columns, 184584 rows) | "
+     },
+     {
+      "table_id": "692030ce-83c9-4e44-b4d0-cc6aadd0b0fe/0/0",
+      "organization": "institutul-national-al-patrimoniului",
+      "url": "https://data.gov.ro/dataset/3692265b-47e2-4385-ad10-d0b6292dd7a7/resource/692030ce-83c9-4e44-b4d0-cc6aadd0b0fe/download/inp-ghidul-muzelor-2017-05-18.csv",
+      "note": "CSV rows that DuckDB dropped; the Python reader got them back (46 columns, 1038 rows) | "
+     }
+    ]
+   }
+  },
+  "number_format_columns": {
+   "clean_number": 15497,
+   "ro_thousands": 793,
+   "ro_decimal": 335,
+   "en_thousands": 148,
+   "ro_percent": 4
+  },
+  "parser_issue_counts": {
+   "title_rows": 10615,
+   "blank_header_cells": 4842,
+   "merged_header": 3243,
+   "totals_row": 2917,
+   "notes_below": 2876,
+   "empty_columns": 2503,
+   "merged_cells_filled": 1945,
+   "multi_row_header": 1862,
+   "section_rows": 1355,
+   "no_header": 1355,
+   "code_row": 988,
+   "single_row": 735,
+   "float_header_names": 551,
+   "years_as_columns": 415,
+   "implicit_fill_down": 391,
+   "transposed": 364,
+   "ambiguous_number": 131,
+   "two_column_dictionary": 119,
+   "sparse_columns_dropped": 83,
+   "csv_rows_recovered": 5,
+   "code_row_header": 4
+  },
+  "parser_reason_counts": {
+   "blank_header_cells": 4842,
+   "merged_header": 3243,
+   "short_table": 2605,
+   "multi_row_header": 1862,
+   "sparse_header": 1457,
+   "no_header": 1355,
+   "all_text": 1127,
+   "single_row": 735,
+   "sparse": 655,
+   "transposed": 364,
+   "long_header_text": 218,
+   "two_column_dictionary": 119,
+   "header_far_from_top": 76,
+   "code_row_header": 4
+  }
+ },
+ "organizations": {
+  "source": "catalog jsonl, catalog.duckdb tables/resources, enrich.duckdb table_class; share = tier-A tables / tables of the organization",
+  "organizations": 131,
+  "with_tables": 61,
+  "with_20_tables_or_more": 35,
+  "best_15": [
+   {
+    "organization": "onrc",
+    "title": "Oficiul Național al Registrului Comerțului",
+    "datasets": 82,
+    "resources": 489,
+    "tabular_resources": 489,
+    "downloaded": 67,
+    "files_parsed": 67,
+    "tables": 67,
+    "tier_a": 67,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "notes_below",
+      "tables": 2,
+      "share": 3.0
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 1,
+      "share": 1.5
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 1,
+      "share": 1.5
+     }
+    ],
+    "last_update": "2026-11-06",
+    "last_resource_modified": "2026-11-06"
+   },
+   {
+    "organization": "autoritatea-nationala-de-reglementare-pentru-serviciile-comunitare-de-utilitati-publice",
+    "title": "Autoritatea Națională de Reglementare pentru Serviciile Comunitare de Utilități Publice",
+    "datasets": 3,
+    "resources": 148,
+    "tabular_resources": 148,
+    "downloaded": 132,
+    "files_parsed": 132,
+    "tables": 145,
+    "tier_a": 143,
+    "tier_a_share": 98.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 145,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 20,
+      "share": 13.8
+     },
+     {
+      "defect": "lost_letters_in_header",
+      "tables": 2,
+      "share": 1.4
+     }
+    ],
+    "last_update": "2026-11-02",
+    "last_resource_modified": "2026-11-02"
+   },
+   {
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Administrația Fondului Cultural Național",
+    "datasets": 10,
+    "resources": 94,
+    "tabular_resources": 94,
+    "downloaded": 82,
+    "files_parsed": 82,
+    "tables": 232,
+    "tier_a": 217,
+    "tier_a_share": 93.5,
+    "top_defects": [
+     {
+      "defect": "notes_below",
+      "tables": 83,
+      "share": 35.8
+     },
+     {
+      "defect": "title_rows",
+      "tables": 82,
+      "share": 35.3
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 8,
+      "share": 3.4
+     }
+    ],
+    "last_update": "2025-03-13",
+    "last_resource_modified": "2025-03-13"
+   },
+   {
+    "organization": "primaria-municipiului-calarasi-judetul-calarasi",
+    "title": "Primăria Municipiului Călărași, Județul Călărași",
+    "datasets": 6,
+    "resources": 15,
+    "tabular_resources": 9,
+    "downloaded": 9,
+    "files_parsed": 9,
+    "tables": 103,
+    "tier_a": 96,
+    "tier_a_share": 93.2,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 103,
+      "share": 100.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 61,
+      "share": 59.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 8,
+      "share": 7.8
+     }
+    ],
+    "last_update": "2025-10-28",
+    "last_resource_modified": "2025-10-28"
+   },
+   {
+    "organization": "agentia-pentru-agenda-digitala-a-romaniei",
+    "title": "Autoritatea pentru Digitalizarea României",
+    "datasets": 16,
+    "resources": 321,
+    "tabular_resources": 321,
+    "downloaded": 58,
+    "files_parsed": 58,
+    "tables": 65,
+    "tier_a": 59,
+    "tier_a_share": 90.8,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 9,
+      "share": 13.8
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 8,
+      "share": 12.3
+     },
+     {
+      "defect": "title_rows",
+      "tables": 5,
+      "share": 7.7
+     }
+    ],
+    "last_update": "2026-11-26",
+    "last_resource_modified": "2026-11-26"
+   },
+   {
+    "organization": "agentia-nationala-pentru-ocuparea-fortei-de-munca",
+    "title": "Agenția Națională pentru Ocuparea Forței de Muncă",
+    "datasets": 197,
+    "resources": 489,
+    "tabular_resources": 489,
+    "downloaded": 90,
+    "files_parsed": 90,
+    "tables": 90,
+    "tier_a": 78,
+    "tier_a_share": 86.7,
+    "top_defects": [
+     {
+      "defect": "totals_rows",
+      "tables": 80,
+      "share": 88.9
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 21,
+      "share": 23.3
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 20,
+      "share": 22.2
+     }
+    ],
+    "last_update": "2026-08-06",
+    "last_resource_modified": "2026-08-06"
+   },
+   {
+    "organization": "institutul-national-de-statistica",
+    "title": "Institutul Național de Statistică",
+    "datasets": 50,
+    "resources": 236,
+    "tabular_resources": 141,
+    "downloaded": 39,
+    "files_parsed": 39,
+    "tables": 55,
+    "tier_a": 46,
+    "tier_a_share": 83.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 8,
+      "share": 14.5
+     },
+     {
+      "defect": "code_rows",
+      "tables": 4,
+      "share": 7.3
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 4,
+      "share": 7.3
+     }
+    ],
+    "last_update": "2026-11-17",
+    "last_resource_modified": "2026-11-17"
+   },
+   {
+    "organization": "cancelaria-prim-ministrului",
+    "title": "Cancelaria Prim-Ministrului",
+    "datasets": 2,
+    "resources": 53,
+    "tabular_resources": 37,
+    "downloaded": 37,
+    "files_parsed": 37,
+    "tables": 91,
+    "tier_a": 73,
+    "tier_a_share": 80.2,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 91,
+      "share": 100.0
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 91,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 69,
+      "share": 75.8
+     }
+    ],
+    "last_update": "2026-09-10",
+    "last_resource_modified": "2026-09-10"
+   },
+   {
+    "organization": "mdrap",
+    "title": "Ministerul Dezvoltării Regionale și Administrației Publice",
+    "datasets": 1460,
+    "resources": 6948,
+    "tabular_resources": 6932,
+    "downloaded": 1422,
+    "files_parsed": 1422,
+    "tables": 5591,
+    "tier_a": 4451,
+    "tier_a_share": 79.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 4396,
+      "share": 78.6
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 1145,
+      "share": 20.5
+     },
+     {
+      "defect": "dash_or_na_for_empty",
+      "tables": 1082,
+      "share": 19.4
+     }
+    ],
+    "last_update": "2026-12-02",
+    "last_resource_modified": "2026-12-02"
+   },
+   {
+    "organization": "mj",
+    "title": "Ministerul Justiției",
+    "datasets": 81,
+    "resources": 1931,
+    "tabular_resources": 1931,
+    "downloaded": 653,
+    "files_parsed": 650,
+    "tables": 983,
+    "tier_a": 730,
+    "tier_a_share": 74.3,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 599,
+      "share": 60.9
+     },
+     {
+      "defect": "title_rows",
+      "tables": 326,
+      "share": 33.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 210,
+      "share": 21.4
+     }
+    ],
+    "last_update": "2026-11-25",
+    "last_resource_modified": "2026-11-25"
+   },
+   {
+    "organization": "agentia-nationala-de-administrare-fiscala",
+    "title": "Agenția Națională de Administrare Fiscală",
+    "datasets": 50,
+    "resources": 57,
+    "tabular_resources": 31,
+    "downloaded": 8,
+    "files_parsed": 8,
+    "tables": 127,
+    "tier_a": 87,
+    "tier_a_share": 68.5,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 123,
+      "share": 96.9
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 103,
+      "share": 81.1
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 61,
+      "share": 48.0
+     }
+    ],
+    "last_update": "2026-10-23",
+    "last_resource_modified": "2026-10-23"
+   },
+   {
+    "organization": "inspectoratul-general-pentru-situatii-de-urgenta",
+    "title": "Inspectoratul General pentru Situaţii de Urgenţă",
+    "datasets": 612,
+    "resources": 633,
+    "tabular_resources": 632,
+    "downloaded": 105,
+    "files_parsed": 87,
+    "tables": 189,
+    "tier_a": 128,
+    "tier_a_share": 67.7,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 183,
+      "share": 96.8
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 183,
+      "share": 96.8
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 120,
+      "share": 63.5
+     }
+    ],
+    "last_update": "2026-11-27",
+    "last_resource_modified": "2026-10-30"
+   },
+   {
+    "organization": "secretariatul-general-al-guvernului",
+    "title": "Secretariatul General al Guvernului",
+    "datasets": 13,
+    "resources": 133,
+    "tabular_resources": 128,
+    "downloaded": 120,
+    "files_parsed": 116,
+    "tables": 985,
+    "tier_a": 634,
+    "tier_a_share": 64.4,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 811,
+      "share": 82.3
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 759,
+      "share": 77.1
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 300,
+      "share": 30.5
+     }
+    ],
+    "last_update": "2026-03-11",
+    "last_resource_modified": "2026-03-11"
+   },
+   {
+    "organization": "agentia-nationala-pentru-protectia-mediului",
+    "title": "Agenția Națională pentru Protecția Mediului",
+    "datasets": 235,
+    "resources": 16753,
+    "tabular_resources": 147,
+    "downloaded": 76,
+    "files_parsed": 72,
+    "tables": 503,
+    "tier_a": 282,
+    "tier_a_share": 56.1,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 369,
+      "share": 73.4
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 364,
+      "share": 72.4
+     },
+     {
+      "defect": "title_rows",
+      "tables": 281,
+      "share": 55.9
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "agentia-nationala-a-functionarilor-publici",
+    "title": "Agenția Națională a Funcționarilor Publici ",
+    "datasets": 142,
+    "resources": 146,
+    "tabular_resources": 139,
+    "downloaded": 30,
+    "files_parsed": 30,
+    "tables": 33,
+    "tier_a": 18,
+    "tier_a_share": 54.5,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 17,
+      "share": 51.5
+     }
+    ],
+    "last_update": "2026-09-08",
+    "last_resource_modified": "2026-09-08"
+   }
+  ],
+  "worst_15": [
+   {
+    "organization": "directia-generala-de-pasapoarte",
+    "title": "Direcţia Generală de Paşapoarte",
+    "datasets": 4,
+    "resources": 162,
+    "tabular_resources": 161,
+    "downloaded": 149,
+    "files_parsed": 149,
+    "tables": 149,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 149,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 77,
+      "share": 51.7
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 77,
+      "share": 51.7
+     }
+    ],
+    "last_update": "2026-11-16",
+    "last_resource_modified": "2026-11-16"
+   },
+   {
+    "organization": "inspectoratul-general-pentru-imigrari",
+    "title": "Inspectoratul General pentru Imigrări",
+    "datasets": 145,
+    "resources": 164,
+    "tabular_resources": 163,
+    "downloaded": 29,
+    "files_parsed": 29,
+    "tables": 58,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 58,
+      "share": 100.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 58,
+      "share": 100.0
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 2,
+      "share": 3.4
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "consiliul-judetean-arges",
+    "title": "Consiliul Județean Argeș",
+    "datasets": 5,
+    "resources": 20,
+    "tabular_resources": 16,
+    "downloaded": 5,
+    "files_parsed": 5,
+    "tables": 197,
+    "tier_a": 2,
+    "tier_a_share": 1.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 196,
+      "share": 99.5
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 195,
+      "share": 99.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 125,
+      "share": 63.5
+     }
+    ],
+    "last_update": "2025-06-03",
+    "last_resource_modified": "2025-06-03"
+   },
+   {
+    "organization": "ms",
+    "title": "Ministerul Sănătății",
+    "datasets": 111,
+    "resources": 1484,
+    "tabular_resources": 1483,
+    "downloaded": 305,
+    "files_parsed": 302,
+    "tables": 2197,
+    "tier_a": 146,
+    "tier_a_share": 6.6,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 1207,
+      "share": 54.9
+     },
+     {
+      "defect": "title_rows",
+      "tables": 1205,
+      "share": 54.8
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 1111,
+      "share": 50.6
+     }
+    ],
+    "last_update": "2026-11-09",
+    "last_resource_modified": "2026-11-09"
+   },
+   {
+    "organization": "mfe",
+    "title": "Ministerul Fondurilor Europene",
+    "datasets": 6,
+    "resources": 319,
+    "tabular_resources": 309,
+    "downloaded": 242,
+    "files_parsed": 242,
+    "tables": 310,
+    "tier_a": 28,
+    "tier_a_share": 9.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 293,
+      "share": 94.5
+     },
+     {
+      "defect": "title_rows",
+      "tables": 244,
+      "share": 78.7
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 195,
+      "share": 62.9
+     }
+    ],
+    "last_update": "2026-11-19",
+    "last_resource_modified": "2026-11-19"
+   },
+   {
+    "organization": "agentia-nationala-pentru-egalitatea-de-sanse-intre-femei-si-barbati",
+    "title": "Agenția Națională pentru Egalitatea de Șanse între Femei și Bărbați",
+    "datasets": 5,
+    "resources": 18,
+    "tabular_resources": 14,
+    "downloaded": 14,
+    "files_parsed": 14,
+    "tables": 163,
+    "tier_a": 23,
+    "tier_a_share": 14.1,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 163,
+      "share": 100.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 163,
+      "share": 100.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 161,
+      "share": 98.8
+     }
+    ],
+    "last_update": "2026-02-10",
+    "last_resource_modified": "2026-02-09"
+   },
+   {
+    "organization": "muzeul-national-de-istorie-a-romaniei",
+    "title": "Muzeul Național de Istorie a României",
+    "datasets": 130,
+    "resources": 132,
+    "tabular_resources": 130,
+    "downloaded": 24,
+    "files_parsed": 24,
+    "tables": 24,
+    "tier_a": 4,
+    "tier_a_share": 16.7,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 24,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 24,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 20,
+      "share": 83.3
+     }
+    ],
+    "last_update": "2026-11-11",
+    "last_resource_modified": "2026-11-11"
+   },
+   {
+    "organization": "consiliul-judetean-cluj",
+    "title": "Consiliul Județean Cluj",
+    "datasets": 47,
+    "resources": 70,
+    "tabular_resources": 66,
+    "downloaded": 21,
+    "files_parsed": 18,
+    "tables": 109,
+    "tier_a": 21,
+    "tier_a_share": 19.3,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 95,
+      "share": 87.2
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 92,
+      "share": 84.4
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 62,
+      "share": 56.9
+     }
+    ],
+    "last_update": "2026-06-09",
+    "last_resource_modified": "2026-06-09"
+   },
+   {
+    "organization": "compania-de-apa-somes-sa",
+    "title": "Compania de Apă Someș SA",
+    "datasets": 26,
+    "resources": 26,
+    "tabular_resources": 24,
+    "downloaded": 13,
+    "files_parsed": 10,
+    "tables": 24,
+    "tier_a": 5,
+    "tier_a_share": 20.8,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 21,
+      "share": 87.5
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 18,
+      "share": 75.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 14,
+      "share": 58.3
+     }
+    ],
+    "last_update": "2026-03-02",
+    "last_resource_modified": "2026-03-02"
+   },
+   {
+    "organization": "mmsc",
+    "title": "Ministerului Mediului, Apelor și Pădurilor",
+    "datasets": 26,
+    "resources": 73,
+    "tabular_resources": 40,
+    "downloaded": 23,
+    "files_parsed": 22,
+    "tables": 327,
+    "tier_a": 79,
+    "tier_a_share": 24.2,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 197,
+      "share": 60.2
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 171,
+      "share": 52.3
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 168,
+      "share": 51.4
+     }
+    ],
+    "last_update": "2026-04-29",
+    "last_resource_modified": "2026-04-29"
+   },
+   {
+    "organization": "agentia-nationala-pentru-locuinte",
+    "title": "Agenția Națională pentru Locuințe",
+    "datasets": 9,
+    "resources": 136,
+    "tabular_resources": 131,
+    "downloaded": 122,
+    "files_parsed": 122,
+    "tables": 714,
+    "tier_a": 178,
+    "tier_a_share": 24.9,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 548,
+      "share": 76.8
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 533,
+      "share": 74.6
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 476,
+      "share": 66.7
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "institutul-national-de-administratie",
+    "title": "Institutul Naţional de Administraţie",
+    "datasets": 167,
+    "resources": 171,
+    "tabular_resources": 168,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 33,
+    "tier_a": 10,
+    "tier_a_share": 30.3,
+    "top_defects": [
+     {
+      "defect": "totals_rows",
+      "tables": 33,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 23,
+      "share": 69.7
+     }
+    ],
+    "last_update": "2025-03-12",
+    "last_resource_modified": "2025-03-12"
+   },
+   {
+    "organization": "mfp",
+    "title": "Ministerul Finanțelor",
+    "datasets": 109,
+    "resources": 2891,
+    "tabular_resources": 1081,
+    "downloaded": 162,
+    "files_parsed": 162,
+    "tables": 345,
+    "tier_a": 110,
+    "tier_a_share": 31.9,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 278,
+      "share": 80.6
+     },
+     {
+      "defect": "transposed_or_years_as_columns",
+      "tables": 193,
+      "share": 55.9
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 55,
+      "share": 15.9
+     }
+    ],
+    "last_update": "2026-11-06",
+    "last_resource_modified": "2026-11-06"
+   },
+   {
+    "organization": "casa-nationala-de-asigurari-de-sanatate",
+    "title": "Casa Națională de Asigurări de Sănătate",
+    "datasets": 32,
+    "resources": 1432,
+    "tabular_resources": 1415,
+    "downloaded": 766,
+    "files_parsed": 766,
+    "tables": 822,
+    "tier_a": 325,
+    "tier_a_share": 39.5,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 665,
+      "share": 80.9
+     },
+     {
+      "defect": "code_rows",
+      "tables": 569,
+      "share": 69.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 560,
+      "share": 68.1
+     }
+    ],
+    "last_update": "2026-09-24",
+    "last_resource_modified": "2026-09-24"
+   },
+   {
+    "organization": "departamentul-pentru-lupta-antifrauda",
+    "title": "Departamentul pentru Lupta Antifraudă",
+    "datasets": 10,
+    "resources": 185,
+    "tabular_resources": 122,
+    "downloaded": 122,
+    "files_parsed": 122,
+    "tables": 279,
+    "tier_a": 112,
+    "tier_a_share": 40.1,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 187,
+      "share": 67.0
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 182,
+      "share": 65.2
+     },
+     {
+      "defect": "title_rows",
+      "tables": 158,
+      "share": 56.6
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   }
+  ],
+  "all": [
+   {
+    "organization": "mdrap",
+    "title": "Ministerul Dezvoltării Regionale și Administrației Publice",
+    "datasets": 1460,
+    "resources": 6948,
+    "tabular_resources": 6932,
+    "downloaded": 1422,
+    "files_parsed": 1422,
+    "tables": 5591,
+    "tier_a": 4451,
+    "tier_a_share": 79.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 4396,
+      "share": 78.6
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 1145,
+      "share": 20.5
+     },
+     {
+      "defect": "dash_or_na_for_empty",
+      "tables": 1082,
+      "share": 19.4
+     }
+    ],
+    "last_update": "2026-12-02",
+    "last_resource_modified": "2026-12-02"
+   },
+   {
+    "organization": "ms",
+    "title": "Ministerul Sănătății",
+    "datasets": 111,
+    "resources": 1484,
+    "tabular_resources": 1483,
+    "downloaded": 305,
+    "files_parsed": 302,
+    "tables": 2197,
+    "tier_a": 146,
+    "tier_a_share": 6.6,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 1207,
+      "share": 54.9
+     },
+     {
+      "defect": "title_rows",
+      "tables": 1205,
+      "share": 54.8
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 1111,
+      "share": 50.6
+     }
+    ],
+    "last_update": "2026-11-09",
+    "last_resource_modified": "2026-11-09"
+   },
+   {
+    "organization": "secretariatul-general-al-guvernului",
+    "title": "Secretariatul General al Guvernului",
+    "datasets": 13,
+    "resources": 133,
+    "tabular_resources": 128,
+    "downloaded": 120,
+    "files_parsed": 116,
+    "tables": 985,
+    "tier_a": 634,
+    "tier_a_share": 64.4,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 811,
+      "share": 82.3
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 759,
+      "share": 77.1
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 300,
+      "share": 30.5
+     }
+    ],
+    "last_update": "2026-03-11",
+    "last_resource_modified": "2026-03-11"
+   },
+   {
+    "organization": "mj",
+    "title": "Ministerul Justiției",
+    "datasets": 81,
+    "resources": 1931,
+    "tabular_resources": 1931,
+    "downloaded": 653,
+    "files_parsed": 650,
+    "tables": 983,
+    "tier_a": 730,
+    "tier_a_share": 74.3,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 599,
+      "share": 60.9
+     },
+     {
+      "defect": "title_rows",
+      "tables": 326,
+      "share": 33.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 210,
+      "share": 21.4
+     }
+    ],
+    "last_update": "2026-11-25",
+    "last_resource_modified": "2026-11-25"
+   },
+   {
+    "organization": "inspectoratul-de-stat-in-constructii",
+    "title": "Inspectoratul de Stat în Construcții",
+    "datasets": 14,
+    "resources": 310,
+    "tabular_resources": 272,
+    "downloaded": 269,
+    "files_parsed": 265,
+    "tables": 883,
+    "tier_a": 375,
+    "tier_a_share": 42.5,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 368,
+      "share": 41.7
+     },
+     {
+      "defect": "header_taken_from_data",
+      "tables": 328,
+      "share": 37.1
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 291,
+      "share": 33.0
+     }
+    ],
+    "last_update": "2026-01-20",
+    "last_resource_modified": "2026-01-20"
+   },
+   {
+    "organization": "casa-nationala-de-asigurari-de-sanatate",
+    "title": "Casa Națională de Asigurări de Sănătate",
+    "datasets": 32,
+    "resources": 1432,
+    "tabular_resources": 1415,
+    "downloaded": 766,
+    "files_parsed": 766,
+    "tables": 822,
+    "tier_a": 325,
+    "tier_a_share": 39.5,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 665,
+      "share": 80.9
+     },
+     {
+      "defect": "code_rows",
+      "tables": 569,
+      "share": 69.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 560,
+      "share": 68.1
+     }
+    ],
+    "last_update": "2026-09-24",
+    "last_resource_modified": "2026-09-24"
+   },
+   {
+    "organization": "agentia-nationala-pentru-locuinte",
+    "title": "Agenția Națională pentru Locuințe",
+    "datasets": 9,
+    "resources": 136,
+    "tabular_resources": 131,
+    "downloaded": 122,
+    "files_parsed": 122,
+    "tables": 714,
+    "tier_a": 178,
+    "tier_a_share": 24.9,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 548,
+      "share": 76.8
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 533,
+      "share": 74.6
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 476,
+      "share": 66.7
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "agentia-nationala-pentru-protectia-mediului",
+    "title": "Agenția Națională pentru Protecția Mediului",
+    "datasets": 235,
+    "resources": 16753,
+    "tabular_resources": 147,
+    "downloaded": 76,
+    "files_parsed": 72,
+    "tables": 503,
+    "tier_a": 282,
+    "tier_a_share": 56.1,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 369,
+      "share": 73.4
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 364,
+      "share": 72.4
+     },
+     {
+      "defect": "title_rows",
+      "tables": 281,
+      "share": 55.9
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "mfp",
+    "title": "Ministerul Finanțelor",
+    "datasets": 109,
+    "resources": 2891,
+    "tabular_resources": 1081,
+    "downloaded": 162,
+    "files_parsed": 162,
+    "tables": 345,
+    "tier_a": 110,
+    "tier_a_share": 31.9,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 278,
+      "share": 80.6
+     },
+     {
+      "defect": "transposed_or_years_as_columns",
+      "tables": 193,
+      "share": 55.9
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 55,
+      "share": 15.9
+     }
+    ],
+    "last_update": "2026-11-06",
+    "last_resource_modified": "2026-11-06"
+   },
+   {
+    "organization": "agentia-nationala-pentru-plati-si-inspectie-sociala",
+    "title": "Agenția Națională pentru Plăți și Inspecție Socială",
+    "datasets": 6,
+    "resources": 358,
+    "tabular_resources": 346,
+    "downloaded": 345,
+    "files_parsed": 345,
+    "tables": 345,
+    "tier_a": 159,
+    "tier_a_share": 46.1,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 268,
+      "share": 77.7
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 225,
+      "share": 65.2
+     },
+     {
+      "defect": "ambiguous_numbers",
+      "tables": 112,
+      "share": 32.5
+     }
+    ],
+    "last_update": "2025-12-19",
+    "last_resource_modified": "2025-12-19"
+   },
+   {
+    "organization": "mmsc",
+    "title": "Ministerului Mediului, Apelor și Pădurilor",
+    "datasets": 26,
+    "resources": 73,
+    "tabular_resources": 40,
+    "downloaded": 23,
+    "files_parsed": 22,
+    "tables": 327,
+    "tier_a": 79,
+    "tier_a_share": 24.2,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 197,
+      "share": 60.2
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 171,
+      "share": 52.3
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 168,
+      "share": 51.4
+     }
+    ],
+    "last_update": "2026-04-29",
+    "last_resource_modified": "2026-04-29"
+   },
+   {
+    "organization": "mfe",
+    "title": "Ministerul Fondurilor Europene",
+    "datasets": 6,
+    "resources": 319,
+    "tabular_resources": 309,
+    "downloaded": 242,
+    "files_parsed": 242,
+    "tables": 310,
+    "tier_a": 28,
+    "tier_a_share": 9.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 293,
+      "share": 94.5
+     },
+     {
+      "defect": "title_rows",
+      "tables": 244,
+      "share": 78.7
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 195,
+      "share": 62.9
+     }
+    ],
+    "last_update": "2026-11-19",
+    "last_resource_modified": "2026-11-19"
+   },
+   {
+    "organization": "departamentul-pentru-lupta-antifrauda",
+    "title": "Departamentul pentru Lupta Antifraudă",
+    "datasets": 10,
+    "resources": 185,
+    "tabular_resources": 122,
+    "downloaded": 122,
+    "files_parsed": 122,
+    "tables": 279,
+    "tier_a": 112,
+    "tier_a_share": 40.1,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 187,
+      "share": 67.0
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 182,
+      "share": 65.2
+     },
+     {
+      "defect": "title_rows",
+      "tables": 158,
+      "share": 56.6
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Administrația Fondului Cultural Național",
+    "datasets": 10,
+    "resources": 94,
+    "tabular_resources": 94,
+    "downloaded": 82,
+    "files_parsed": 82,
+    "tables": 232,
+    "tier_a": 217,
+    "tier_a_share": 93.5,
+    "top_defects": [
+     {
+      "defect": "notes_below",
+      "tables": 83,
+      "share": 35.8
+     },
+     {
+      "defect": "title_rows",
+      "tables": 82,
+      "share": 35.3
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 8,
+      "share": 3.4
+     }
+    ],
+    "last_update": "2025-03-13",
+    "last_resource_modified": "2025-03-13"
+   },
+   {
+    "organization": "consiliul-judetean-arges",
+    "title": "Consiliul Județean Argeș",
+    "datasets": 5,
+    "resources": 20,
+    "tabular_resources": 16,
+    "downloaded": 5,
+    "files_parsed": 5,
+    "tables": 197,
+    "tier_a": 2,
+    "tier_a_share": 1.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 196,
+      "share": 99.5
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 195,
+      "share": 99.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 125,
+      "share": 63.5
+     }
+    ],
+    "last_update": "2025-06-03",
+    "last_resource_modified": "2025-06-03"
+   },
+   {
+    "organization": "inspectoratul-general-pentru-situatii-de-urgenta",
+    "title": "Inspectoratul General pentru Situaţii de Urgenţă",
+    "datasets": 612,
+    "resources": 633,
+    "tabular_resources": 632,
+    "downloaded": 105,
+    "files_parsed": 87,
+    "tables": 189,
+    "tier_a": 128,
+    "tier_a_share": 67.7,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 183,
+      "share": 96.8
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 183,
+      "share": 96.8
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 120,
+      "share": 63.5
+     }
+    ],
+    "last_update": "2026-11-27",
+    "last_resource_modified": "2026-10-30"
+   },
+   {
+    "organization": "agentia-nationala-pentru-egalitatea-de-sanse-intre-femei-si-barbati",
+    "title": "Agenția Națională pentru Egalitatea de Șanse între Femei și Bărbați",
+    "datasets": 5,
+    "resources": 18,
+    "tabular_resources": 14,
+    "downloaded": 14,
+    "files_parsed": 14,
+    "tables": 163,
+    "tier_a": 23,
+    "tier_a_share": 14.1,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 163,
+      "share": 100.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 163,
+      "share": 100.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 161,
+      "share": 98.8
+     }
+    ],
+    "last_update": "2026-02-10",
+    "last_resource_modified": "2026-02-09"
+   },
+   {
+    "organization": "directia-generala-de-pasapoarte",
+    "title": "Direcţia Generală de Paşapoarte",
+    "datasets": 4,
+    "resources": 162,
+    "tabular_resources": 161,
+    "downloaded": 149,
+    "files_parsed": 149,
+    "tables": 149,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 149,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 77,
+      "share": 51.7
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 77,
+      "share": 51.7
+     }
+    ],
+    "last_update": "2026-11-16",
+    "last_resource_modified": "2026-11-16"
+   },
+   {
+    "organization": "autoritatea-nationala-de-reglementare-pentru-serviciile-comunitare-de-utilitati-publice",
+    "title": "Autoritatea Națională de Reglementare pentru Serviciile Comunitare de Utilități Publice",
+    "datasets": 3,
+    "resources": 148,
+    "tabular_resources": 148,
+    "downloaded": 132,
+    "files_parsed": 132,
+    "tables": 145,
+    "tier_a": 143,
+    "tier_a_share": 98.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 145,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 20,
+      "share": 13.8
+     },
+     {
+      "defect": "lost_letters_in_header",
+      "tables": 2,
+      "share": 1.4
+     }
+    ],
+    "last_update": "2026-11-02",
+    "last_resource_modified": "2026-11-02"
+   },
+   {
+    "organization": "agentia-nationala-de-administrare-fiscala",
+    "title": "Agenția Națională de Administrare Fiscală",
+    "datasets": 50,
+    "resources": 57,
+    "tabular_resources": 31,
+    "downloaded": 8,
+    "files_parsed": 8,
+    "tables": 127,
+    "tier_a": 87,
+    "tier_a_share": 68.5,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 123,
+      "share": 96.9
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 103,
+      "share": 81.1
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 61,
+      "share": 48.0
+     }
+    ],
+    "last_update": "2026-10-23",
+    "last_resource_modified": "2026-10-23"
+   },
+   {
+    "organization": "consiliul-judetean-cluj",
+    "title": "Consiliul Județean Cluj",
+    "datasets": 47,
+    "resources": 70,
+    "tabular_resources": 66,
+    "downloaded": 21,
+    "files_parsed": 18,
+    "tables": 109,
+    "tier_a": 21,
+    "tier_a_share": 19.3,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 95,
+      "share": 87.2
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 92,
+      "share": 84.4
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 62,
+      "share": 56.9
+     }
+    ],
+    "last_update": "2026-06-09",
+    "last_resource_modified": "2026-06-09"
+   },
+   {
+    "organization": "primaria-municipiului-calarasi-judetul-calarasi",
+    "title": "Primăria Municipiului Călărași, Județul Călărași",
+    "datasets": 6,
+    "resources": 15,
+    "tabular_resources": 9,
+    "downloaded": 9,
+    "files_parsed": 9,
+    "tables": 103,
+    "tier_a": 96,
+    "tier_a_share": 93.2,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 103,
+      "share": 100.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 61,
+      "share": 59.2
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 8,
+      "share": 7.8
+     }
+    ],
+    "last_update": "2025-10-28",
+    "last_resource_modified": "2025-10-28"
+   },
+   {
+    "organization": "cancelaria-prim-ministrului",
+    "title": "Cancelaria Prim-Ministrului",
+    "datasets": 2,
+    "resources": 53,
+    "tabular_resources": 37,
+    "downloaded": 37,
+    "files_parsed": 37,
+    "tables": 91,
+    "tier_a": 73,
+    "tier_a_share": 80.2,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 91,
+      "share": 100.0
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 91,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 69,
+      "share": 75.8
+     }
+    ],
+    "last_update": "2026-09-10",
+    "last_resource_modified": "2026-09-10"
+   },
+   {
+    "organization": "agentia-nationala-pentru-ocuparea-fortei-de-munca",
+    "title": "Agenția Națională pentru Ocuparea Forței de Muncă",
+    "datasets": 197,
+    "resources": 489,
+    "tabular_resources": 489,
+    "downloaded": 90,
+    "files_parsed": 90,
+    "tables": 90,
+    "tier_a": 78,
+    "tier_a_share": 86.7,
+    "top_defects": [
+     {
+      "defect": "totals_rows",
+      "tables": 80,
+      "share": 88.9
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 21,
+      "share": 23.3
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 20,
+      "share": 22.2
+     }
+    ],
+    "last_update": "2026-08-06",
+    "last_resource_modified": "2026-08-06"
+   },
+   {
+    "organization": "mae",
+    "title": "Ministerul Afacerilor Externe",
+    "datasets": 3,
+    "resources": 75,
+    "tabular_resources": 74,
+    "downloaded": 72,
+    "files_parsed": 72,
+    "tables": 72,
+    "tier_a": 39,
+    "tier_a_share": 54.2,
+    "top_defects": [
+     {
+      "defect": "dash_or_na_for_empty",
+      "tables": 11,
+      "share": 15.3
+     },
+     {
+      "defect": "notes_below",
+      "tables": 1,
+      "share": 1.4
+     }
+    ],
+    "last_update": "2026-10-05",
+    "last_resource_modified": "2026-10-05"
+   },
+   {
+    "organization": "onrc",
+    "title": "Oficiul Național al Registrului Comerțului",
+    "datasets": 82,
+    "resources": 489,
+    "tabular_resources": 489,
+    "downloaded": 67,
+    "files_parsed": 67,
+    "tables": 67,
+    "tier_a": 67,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "notes_below",
+      "tables": 2,
+      "share": 3.0
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 1,
+      "share": 1.5
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 1,
+      "share": 1.5
+     }
+    ],
+    "last_update": "2026-11-06",
+    "last_resource_modified": "2026-11-06"
+   },
+   {
+    "organization": "agentia-pentru-agenda-digitala-a-romaniei",
+    "title": "Autoritatea pentru Digitalizarea României",
+    "datasets": 16,
+    "resources": 321,
+    "tabular_resources": 321,
+    "downloaded": 58,
+    "files_parsed": 58,
+    "tables": 65,
+    "tier_a": 59,
+    "tier_a_share": 90.8,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 9,
+      "share": 13.8
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 8,
+      "share": 12.3
+     },
+     {
+      "defect": "title_rows",
+      "tables": 5,
+      "share": 7.7
+     }
+    ],
+    "last_update": "2026-11-26",
+    "last_resource_modified": "2026-11-26"
+   },
+   {
+    "organization": "inspectoratul-general-pentru-imigrari",
+    "title": "Inspectoratul General pentru Imigrări",
+    "datasets": 145,
+    "resources": 164,
+    "tabular_resources": 163,
+    "downloaded": 29,
+    "files_parsed": 29,
+    "tables": 58,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 58,
+      "share": 100.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 58,
+      "share": 100.0
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 2,
+      "share": 3.4
+     }
+    ],
+    "last_update": "2026-12-07",
+    "last_resource_modified": "2026-12-07"
+   },
+   {
+    "organization": "institutul-national-de-statistica",
+    "title": "Institutul Național de Statistică",
+    "datasets": 50,
+    "resources": 236,
+    "tabular_resources": 141,
+    "downloaded": 39,
+    "files_parsed": 39,
+    "tables": 55,
+    "tier_a": 46,
+    "tier_a_share": 83.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 8,
+      "share": 14.5
+     },
+     {
+      "defect": "code_rows",
+      "tables": 4,
+      "share": 7.3
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 4,
+      "share": 7.3
+     }
+    ],
+    "last_update": "2026-11-17",
+    "last_resource_modified": "2026-11-17"
+   },
+   {
+    "organization": "consiliul-judetean-braila",
+    "title": "Consiliul Județean Brăila",
+    "datasets": 53,
+    "resources": 103,
+    "tabular_resources": 103,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 48,
+    "tier_a": 26,
+    "tier_a_share": 54.2,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 42,
+      "share": 87.5
+     },
+     {
+      "defect": "notes_below",
+      "tables": 40,
+      "share": 83.3
+     },
+     {
+      "defect": "code_rows",
+      "tables": 38,
+      "share": 79.2
+     }
+    ],
+    "last_update": "2025-11-04",
+    "last_resource_modified": "2025-11-04"
+   },
+   {
+    "organization": "agentia-nationala-a-functionarilor-publici",
+    "title": "Agenția Națională a Funcționarilor Publici ",
+    "datasets": 142,
+    "resources": 146,
+    "tabular_resources": 139,
+    "downloaded": 30,
+    "files_parsed": 30,
+    "tables": 33,
+    "tier_a": 18,
+    "tier_a_share": 54.5,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 17,
+      "share": 51.5
+     }
+    ],
+    "last_update": "2026-09-08",
+    "last_resource_modified": "2026-09-08"
+   },
+   {
+    "organization": "institutul-national-de-administratie",
+    "title": "Institutul Naţional de Administraţie",
+    "datasets": 167,
+    "resources": 171,
+    "tabular_resources": 168,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 33,
+    "tier_a": 10,
+    "tier_a_share": 30.3,
+    "top_defects": [
+     {
+      "defect": "totals_rows",
+      "tables": 33,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 23,
+      "share": 69.7
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 23,
+      "share": 69.7
+     }
+    ],
+    "last_update": "2025-03-12",
+    "last_resource_modified": "2025-03-12"
+   },
+   {
+    "organization": "consiliul-judetean-vrancea",
+    "title": "Consiliul Județean Vrancea",
+    "datasets": 135,
+    "resources": 140,
+    "tabular_resources": 104,
+    "downloaded": 29,
+    "files_parsed": 28,
+    "tables": 31,
+    "tier_a": 16,
+    "tier_a_share": 51.6,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 29,
+      "share": 93.5
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 28,
+      "share": 90.3
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 27,
+      "share": 87.1
+     }
+    ],
+    "last_update": "2026-09-15",
+    "last_resource_modified": "2026-09-15"
+   },
+   {
+    "organization": "muzeul-national-de-istorie-a-romaniei",
+    "title": "Muzeul Național de Istorie a României",
+    "datasets": 130,
+    "resources": 132,
+    "tabular_resources": 130,
+    "downloaded": 24,
+    "files_parsed": 24,
+    "tables": 24,
+    "tier_a": 4,
+    "tier_a_share": 16.7,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 24,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 24,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 20,
+      "share": 83.3
+     }
+    ],
+    "last_update": "2026-11-11",
+    "last_resource_modified": "2026-11-11"
+   },
+   {
+    "organization": "compania-de-apa-somes-sa",
+    "title": "Compania de Apă Someș SA",
+    "datasets": 26,
+    "resources": 26,
+    "tabular_resources": 24,
+    "downloaded": 13,
+    "files_parsed": 10,
+    "tables": 24,
+    "tier_a": 5,
+    "tier_a_share": 20.8,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 21,
+      "share": 87.5
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 18,
+      "share": 75.0
+     },
+     {
+      "defect": "title_rows",
+      "tables": 14,
+      "share": 58.3
+     }
+    ],
+    "last_update": "2026-03-02",
+    "last_resource_modified": "2026-03-02"
+   },
+   {
+    "organization": "institutul-national-de-sanatate-publica",
+    "title": "Institutul Național de Sănătate Publică",
+    "datasets": 14,
+    "resources": 67,
+    "tabular_resources": 67,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 19,
+    "tier_a": 12,
+    "tier_a_share": 63.2,
+    "top_defects": [
+     {
+      "defect": "notes_below",
+      "tables": 7,
+      "share": 36.8
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 4,
+      "share": 21.1
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 4,
+      "share": 21.1
+     }
+    ],
+    "last_update": "2026-01-29",
+    "last_resource_modified": "2026-01-29"
+   },
+   {
+    "organization": "administratia_nationala_apele_romane",
+    "title": "Administraţia Naţională Apele Române",
+    "datasets": 9,
+    "resources": 177,
+    "tabular_resources": 16,
+    "downloaded": 16,
+    "files_parsed": 16,
+    "tables": 16,
+    "tier_a": 11,
+    "tier_a_share": 68.8,
+    "top_defects": [
+     {
+      "defect": "ambiguous_numbers",
+      "tables": 5,
+      "share": 31.2
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 4,
+      "share": 25.0
+     },
+     {
+      "defect": "english_number_format",
+      "tables": 4,
+      "share": 25.0
+     }
+    ],
+    "last_update": "2026-09-16",
+    "last_resource_modified": "2025-05-07"
+   },
+   {
+    "organization": "consiliul-judetean-bistrita-nasaud",
+    "title": "Consiliul Județean Bistrița-Năsăud",
+    "datasets": 17,
+    "resources": 47,
+    "tabular_resources": 27,
+    "downloaded": 10,
+    "files_parsed": 10,
+    "tables": 11,
+    "tier_a": 10,
+    "tier_a_share": 90.9,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 10,
+      "share": 90.9
+     }
+    ],
+    "last_update": "2025-02-20",
+    "last_resource_modified": "2025-02-20"
+   },
+   {
+    "organization": "primaria-comunei-bolintin-deal-judetul-giurgiu",
+    "title": "Primăria comunei Bolintin-Deal Județul Giurgiu",
+    "datasets": 4,
+    "resources": 4,
+    "tabular_resources": 4,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 9,
+    "tier_a": 2,
+    "tier_a_share": 22.2,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 7,
+      "share": 77.8
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 7,
+      "share": 77.8
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 6,
+      "share": 66.7
+     }
+    ],
+    "last_update": "2026-05-14",
+    "last_resource_modified": "2026-05-14"
+   },
+   {
+    "organization": "primaria-comunei-joita-judetul-giurgiu",
+    "title": "Primăria Comunei Joița Județul Giurgiu",
+    "datasets": 5,
+    "resources": 5,
+    "tabular_resources": 4,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 8,
+    "tier_a": 2,
+    "tier_a_share": 25.0,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 6,
+      "share": 75.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 6,
+      "share": 75.0
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 4,
+      "share": 50.0
+     }
+    ],
+    "last_update": "2026-01-15",
+    "last_resource_modified": "2026-01-15"
+   },
+   {
+    "organization": "consiliul-judetean-mures",
+    "title": "Consiliul Județean Mureș",
+    "datasets": 11,
+    "resources": 39,
+    "tabular_resources": 39,
+    "downloaded": 8,
+    "files_parsed": 8,
+    "tables": 8,
+    "tier_a": 4,
+    "tier_a_share": 50.0,
+    "top_defects": [
+     {
+      "defect": "wide_sparse",
+      "tables": 4,
+      "share": 50.0
+     }
+    ],
+    "last_update": "2026-11-05",
+    "last_resource_modified": "2026-11-05"
+   },
+   {
+    "organization": "ministerul-educatiei",
+    "title": "Ministerul Educației",
+    "datasets": 95,
+    "resources": 146,
+    "tabular_resources": 142,
+    "downloaded": 6,
+    "files_parsed": 6,
+    "tables": 6,
+    "tier_a": 4,
+    "tier_a_share": 66.7,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 3,
+      "share": 50.0
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 2,
+      "share": 33.3
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 2,
+      "share": 33.3
+     }
+    ],
+    "last_update": "2026-11-18",
+    "last_resource_modified": "2026-11-18"
+   },
+   {
+    "organization": "primaria-comunei-puiesti-judetul-vaslui",
+    "title": "Primăria Comunei Puiești, Județul Vaslui",
+    "datasets": 4,
+    "resources": 4,
+    "tabular_resources": 4,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 6,
+    "tier_a": 4,
+    "tier_a_share": 66.7,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 5,
+      "share": 83.3
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 3,
+      "share": 50.0
+     },
+     {
+      "defect": "category_written_once",
+      "tables": 3,
+      "share": 50.0
+     }
+    ],
+    "last_update": "2025-10-08",
+    "last_resource_modified": "2025-10-08"
+   },
+   {
+    "organization": "inspectoratul-general-al-politiei-romane",
+    "title": "Inspectoratul General al Poliţiei Române",
+    "datasets": 20,
+    "resources": 20,
+    "tabular_resources": 20,
+    "downloaded": 3,
+    "files_parsed": 3,
+    "tables": 6,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 6,
+      "share": 100.0
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 5,
+      "share": 83.3
+     },
+     {
+      "defect": "title_rows",
+      "tables": 4,
+      "share": 66.7
+     }
+    ],
+    "last_update": "2025-03-07",
+    "last_resource_modified": "2025-03-07"
+   },
+   {
+    "organization": "asociatia-chinologica-romana",
+    "title": "Asociația Chinologică Română",
+    "datasets": 5,
+    "resources": 6,
+    "tabular_resources": 6,
+    "downloaded": 6,
+    "files_parsed": 6,
+    "tables": 6,
+    "tier_a": 4,
+    "tier_a_share": 66.7,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 4,
+      "share": 66.7
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 4,
+      "share": 66.7
+     },
+     {
+      "defect": "header_taken_from_data",
+      "tables": 2,
+      "share": 33.3
+     }
+    ],
+    "last_update": "2026-08-19",
+    "last_resource_modified": "2026-08-17"
+   },
+   {
+    "organization": "inspectoratul-general-al-politiei-de-frontiera",
+    "title": "Inspectoratul General al Poliţiei de Frontieră",
+    "datasets": 23,
+    "resources": 23,
+    "tabular_resources": 23,
+    "downloaded": 3,
+    "files_parsed": 3,
+    "tables": 5,
+    "tier_a": 4,
+    "tier_a_share": 80.0,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 1,
+      "share": 20.0
+     },
+     {
+      "defect": "amounts_as_text_left",
+      "tables": 1,
+      "share": 20.0
+     }
+    ],
+    "last_update": "2026-08-28",
+    "last_resource_modified": "2026-08-28"
+   },
+   {
+    "organization": "politia-locala-iasi",
+    "title": "Poliția Locală Iași",
+    "datasets": 8,
+    "resources": 12,
+    "tabular_resources": 11,
+    "downloaded": 5,
+    "files_parsed": 5,
+    "tables": 5,
+    "tier_a": 1,
+    "tier_a_share": 20.0,
+    "top_defects": [
+     {
+      "defect": "lost_header_cells",
+      "tables": 5,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 4,
+      "share": 80.0
+     },
+     {
+      "defect": "totals_rows",
+      "tables": 1,
+      "share": 20.0
+     }
+    ],
+    "last_update": "2026-03-06",
+    "last_resource_modified": "2026-03-06"
+   },
+   {
+    "organization": "institutul-national-al-patrimoniului",
+    "title": "Institutul Național al Patrimoniului",
+    "datasets": 28,
+    "resources": 35,
+    "tabular_resources": 15,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 4,
+    "tier_a": 4,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "csv_rows_lost_then_recovered",
+      "tables": 4,
+      "share": 100.0
+     },
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 3,
+      "share": 75.0
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 3,
+      "share": 75.0
+     }
+    ],
+    "last_update": "2025-11-03",
+    "last_resource_modified": "2025-11-03"
+   },
+   {
+    "organization": "primaria-sectorului-2-bucuresti",
+    "title": "Primăria Sectorului 2 București",
+    "datasets": 12,
+    "resources": 14,
+    "tabular_resources": 12,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 4,
+    "tier_a": 4,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 2,
+      "share": 50.0
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 2,
+      "share": 50.0
+     }
+    ],
+    "last_update": "2026-08-24",
+    "last_resource_modified": "2026-08-24"
+   },
+   {
+    "organization": "agentia-nationala-impotriva-traficului-de-persoane",
+    "title": "Agenţia Naţională împotriva Traficului de Persoane",
+    "datasets": 19,
+    "resources": 19,
+    "tabular_resources": 19,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 4,
+    "tier_a": 2,
+    "tier_a_share": 50.0,
+    "top_defects": [],
+    "last_update": "2026-04-28",
+    "last_resource_modified": "2026-04-28"
+   },
+   {
+    "organization": "autoritatea-nationala-de-managament-al-calitatii-in-sanatate",
+    "title": "Autoritatea Națională de Managament al Calității în Sănătate",
+    "datasets": 7,
+    "resources": 27,
+    "tabular_resources": 13,
+    "downloaded": 4,
+    "files_parsed": 4,
+    "tables": 4,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 4,
+      "share": 100.0
+     },
+     {
+      "defect": "lost_header_cells",
+      "tables": 4,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 4,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2026-01-14",
+    "last_resource_modified": "2026-01-14"
+   },
+   {
+    "organization": "agentia-nationala-anti-doping",
+    "title": "Agenţia Naţională Anti-Doping",
+    "datasets": 12,
+    "resources": 12,
+    "tabular_resources": 12,
+    "downloaded": 3,
+    "files_parsed": 3,
+    "tables": 3,
+    "tier_a": 0,
+    "tier_a_share": 0.0,
+    "top_defects": [
+     {
+      "defect": "totals_rows",
+      "tables": 3,
+      "share": 100.0
+     },
+     {
+      "defect": "transposed_or_years_as_columns",
+      "tables": 3,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2025-07-09",
+    "last_resource_modified": "2025-07-09"
+   },
+   {
+    "organization": "compania-nationala-administratia-canalelor-navigabile",
+    "title": "Compania Națională Administrația Canalelor Navigabile",
+    "datasets": 8,
+    "resources": 13,
+    "tabular_resources": 3,
+    "downloaded": 3,
+    "files_parsed": 3,
+    "tables": 3,
+    "tier_a": 2,
+    "tier_a_share": 66.7,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 3,
+      "share": 100.0
+     },
+     {
+      "defect": "merged_or_multi_row_header",
+      "tables": 3,
+      "share": 100.0
+     },
+     {
+      "defect": "wide_sparse",
+      "tables": 3,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2026-07-24",
+    "last_resource_modified": "2026-07-24"
+   },
+   {
+    "organization": "arhivele-nationale",
+    "title": "Arhivele Naţionale",
+    "datasets": 10,
+    "resources": 10,
+    "tabular_resources": 10,
+    "downloaded": 3,
+    "files_parsed": 3,
+    "tables": 3,
+    "tier_a": 3,
+    "tier_a_share": 100.0,
+    "top_defects": [],
+    "last_update": "2025-02-19",
+    "last_resource_modified": "2025-02-19"
+   },
+   {
+    "organization": "agentia-pentru-monitorizarea-si-evaluarea-performantelor-intreprinderilor-publice",
+    "title": "Agenția pentru Monitorizarea și Evaluarea  Performanțelor Întreprinderilor Publice",
+    "datasets": 2,
+    "resources": 2,
+    "tabular_resources": 2,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 3,
+    "tier_a": 3,
+    "tier_a_share": 100.0,
+    "top_defects": [],
+    "last_update": "2026-01-13",
+    "last_resource_modified": "2026-01-13"
+   },
+   {
+    "organization": "directia-generala-de-impozite-si-taxe-locale-sector-6",
+    "title": "Direcția Generală de Impozite și Taxe Locale Sector 6",
+    "datasets": 7,
+    "resources": 7,
+    "tabular_resources": 7,
+    "downloaded": 2,
+    "files_parsed": 2,
+    "tables": 2,
+    "tier_a": 2,
+    "tier_a_share": 100.0,
+    "top_defects": [],
+    "last_update": "2026-08-28",
+    "last_resource_modified": "2026-08-28"
+   },
+   {
+    "organization": "directia-generala-de-impozite-si-taxe-locale-sector-4",
+    "title": "Direcția Generală de Impozite și Taxe Locale Sector 4",
+    "datasets": 4,
+    "resources": 7,
+    "tabular_resources": 7,
+    "downloaded": 2,
+    "files_parsed": 2,
+    "tables": 2,
+    "tier_a": 2,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "dash_or_na_for_empty",
+      "tables": 1,
+      "share": 50.0
+     }
+    ],
+    "last_update": "2026-02-19",
+    "last_resource_modified": "2026-02-19"
+   },
+   {
+    "organization": "directia-permise-inmatriculari",
+    "title": "Direcţia Regim Permise de Conducere şi Înmatriculare a Vehiculelor",
+    "datasets": 9,
+    "resources": 50,
+    "tabular_resources": 50,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 1,
+    "tier_a": 1,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 1,
+      "share": 100.0
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 1,
+      "share": 100.0
+     },
+     {
+      "defect": "csv_rows_lost_then_recovered",
+      "tables": 1,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2026-01-15",
+    "last_resource_modified": "2026-01-15"
+   },
+   {
+    "organization": "oficiul-national-pentru-achizitii-centralizate",
+    "title": "Oficiul Național pentru Achiziții Centralizate",
+    "datasets": 1,
+    "resources": 2,
+    "tabular_resources": 1,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 1,
+    "tier_a": 1,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "numbers_stored_as_text",
+      "tables": 1,
+      "share": 100.0
+     },
+     {
+      "defect": "romanian_number_format",
+      "tables": 1,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2025-07-08",
+    "last_resource_modified": "2025-07-08"
+   },
+   {
+    "organization": "ministerul-afacerilor-interne-autoritatea-de-management-afaceri-interne",
+    "title": "Ministerul Afacerilor Interne - Autoritatea de Management Afaceri Interne",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 1,
+    "tier_a": 1,
+    "tier_a_share": 100.0,
+    "top_defects": [
+     {
+      "defect": "title_rows",
+      "tables": 1,
+      "share": 100.0
+     },
+     {
+      "defect": "notes_below",
+      "tables": 1,
+      "share": 100.0
+     }
+    ],
+    "last_update": "2025-09-05",
+    "last_resource_modified": "2025-09-05"
+   },
+   {
+    "organization": "directia-de-impozite-si-taxe-locale-sector-5",
+    "title": "Direcția de Impozite și Taxe Locale Sector 5",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 1,
+    "files_parsed": 1,
+    "tables": 1,
+    "tier_a": 1,
+    "tier_a_share": 100.0,
+    "top_defects": [],
+    "last_update": "2026-10-27",
+    "last_resource_modified": "2026-10-27"
+   },
+   {
+    "organization": "anrdmpsgdc",
+    "title": "Autoritatea Națională de Reglementare în Domeniul Minier, Petrolier și al Stocării Geologice a Dioxidului de Carbon",
+    "datasets": 4,
+    "resources": 4,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-02-07",
+    "last_resource_modified": "2025-02-07"
+   },
+   {
+    "organization": "primaria-municipiului-cluj-napoca",
+    "title": "Primăria Municipiului Cluj-Napoca",
+    "datasets": 16,
+    "resources": 57,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-05-13",
+    "last_resource_modified": "2026-05-13"
+   },
+   {
+    "organization": "autoritatea-electorala-permanenta",
+    "title": "Autoritatea Electorală Permanentă",
+    "datasets": 24,
+    "resources": 80,
+    "tabular_resources": 77,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2021-10-14",
+    "last_resource_modified": "2021-10-14"
+   },
+   {
+    "organization": "consiliul-judetean-tulcea",
+    "title": "Consiliul Județean Tulcea",
+    "datasets": 50,
+    "resources": 54,
+    "tabular_resources": 13,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-08-26",
+    "last_resource_modified": "2026-08-26"
+   },
+   {
+    "organization": "mapn",
+    "title": "Ministerul Apărării Naționale",
+    "datasets": 57,
+    "resources": 102,
+    "tabular_resources": 84,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-05-08",
+    "last_resource_modified": "2025-05-04"
+   },
+   {
+    "organization": "sc-informatica-feroviara-sa",
+    "title": "S.C. Informatică Feroviară S.A.",
+    "datasets": 9,
+    "resources": 90,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-12-02",
+    "last_resource_modified": "2026-12-02"
+   },
+   {
+    "organization": "primaria-comunei-salistea-ab",
+    "title": "Primăria comunei Săliștea AB",
+    "datasets": 18,
+    "resources": 20,
+    "tabular_resources": 13,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-02-29",
+    "last_resource_modified": "2024-02-29"
+   },
+   {
+    "organization": "autoritatea-nationala-pentru-cetatenie",
+    "title": "Autoritatea Naţională pentru Cetăţenie",
+    "datasets": 38,
+    "resources": 38,
+    "tabular_resources": 38,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2019-04-22",
+    "last_resource_modified": "2019-04-22"
+   },
+   {
+    "organization": "anp",
+    "title": "Administrația Națională a Penitenciarelor",
+    "datasets": 32,
+    "resources": 32,
+    "tabular_resources": 25,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2021-05-04",
+    "last_resource_modified": "2021-05-04"
+   },
+   {
+    "organization": "directia-evidenta-persoanelor-admin-baze-de-date",
+    "title": "Direcţia pentru Evidenţa Persoanelor şi Administrarea Bazelor de Date",
+    "datasets": 85,
+    "resources": 94,
+    "tabular_resources": 91,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-07-20",
+    "last_resource_modified": "2024-01-31"
+   },
+   {
+    "organization": "institutul-de-studii-pentru-ordine-publica",
+    "title": "Institutul de Studii pentru Ordine Publică",
+    "datasets": 9,
+    "resources": 9,
+    "tabular_resources": 7,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2022-11-01",
+    "last_resource_modified": "2022-11-01"
+   },
+   {
+    "organization": "directia-generala-anticoruptie",
+    "title": "Direcţia Generală Anticorupţie",
+    "datasets": 74,
+    "resources": 78,
+    "tabular_resources": 31,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-04-01",
+    "last_resource_modified": "2026-04-01"
+   },
+   {
+    "organization": "biblioteca-nationala-a-romaniei",
+    "title": "Biblioteca Națională a României",
+    "datasets": 6,
+    "resources": 10,
+    "tabular_resources": 10,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-04-18",
+    "last_resource_modified": "2024-04-18"
+   },
+   {
+    "organization": "ancpi",
+    "title": "Agenția Națională de Cadastru și Publicitate Imobiliară",
+    "datasets": 90,
+    "resources": 473,
+    "tabular_resources": 371,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-11-18",
+    "last_resource_modified": "2025-04-10"
+   },
+   {
+    "organization": "muzeul-national-al-satului-dimitrie-gusti",
+    "title": "Muzeul Naţional al Satului \"Dimitrie Gusti\"",
+    "datasets": 37,
+    "resources": 37,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-02-12",
+    "last_resource_modified": "2026-02-12"
+   },
+   {
+    "organization": "creart",
+    "title": "creart",
+    "datasets": 33,
+    "resources": 35,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-04-08",
+    "last_resource_modified": "2025-04-08"
+   },
+   {
+    "organization": "mt",
+    "title": "Ministerul Transporturilor",
+    "datasets": 16,
+    "resources": 109,
+    "tabular_resources": 15,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-01-15",
+    "last_resource_modified": "2016-01-15"
+   },
+   {
+    "organization": "primaria-municipiului-odorheiu-secuiesc",
+    "title": "Primăria Municipiului Odorheiu Secuiesc ",
+    "datasets": 3,
+    "resources": 3,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-02-09",
+    "last_resource_modified": "2024-02-09"
+   },
+   {
+    "organization": "ministerul-pentru-consultare-publica-si-dialog-civic",
+    "title": "Ministerul pentru Consultare Publică și Dialog Social",
+    "datasets": 18,
+    "resources": 69,
+    "tabular_resources": 68,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2017-01-03",
+    "last_resource_modified": "2017-01-03"
+   },
+   {
+    "organization": "centrul-national-sis",
+    "title": "Centrul Naţional SIS",
+    "datasets": 2,
+    "resources": 63,
+    "tabular_resources": 63,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-03-03",
+    "last_resource_modified": "2016-03-03"
+   },
+   {
+    "organization": "me",
+    "title": "Ministerul Economiei, Comerțului și Relațiilor cu Mediul de Afaceri",
+    "datasets": 43,
+    "resources": 43,
+    "tabular_resources": 43,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-11-10",
+    "last_resource_modified": "2016-11-10"
+   },
+   {
+    "organization": "centrul-national-al-cinematografiei",
+    "title": "Centrul Național al Cinematografiei",
+    "datasets": 3,
+    "resources": 12,
+    "tabular_resources": 12,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2022-04-28",
+    "last_resource_modified": "2022-04-28"
+   },
+   {
+    "organization": "primaria-municipiului-gherla-judetul-cluj",
+    "title": "Primăria Municipiului Gherla, Județul Cluj",
+    "datasets": 9,
+    "resources": 9,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-02-04",
+    "last_resource_modified": "2026-02-04"
+   },
+   {
+    "organization": "primaria-bobicesti",
+    "title": "Primăria Bobicești",
+    "datasets": 6,
+    "resources": 9,
+    "tabular_resources": 7,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-11-08",
+    "last_resource_modified": "2023-11-08"
+   },
+   {
+    "organization": "madr",
+    "title": "Ministerul Agriculturii şi Dezvoltării Rurale",
+    "datasets": 18,
+    "resources": 31,
+    "tabular_resources": 29,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-09-06",
+    "last_resource_modified": "2016-09-06"
+   },
+   {
+    "organization": "agentia-nationala-antidrog",
+    "title": "Agenţia Naţională Antidrog",
+    "datasets": 10,
+    "resources": 35,
+    "tabular_resources": 34,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-01-31",
+    "last_resource_modified": "2024-01-31"
+   },
+   {
+    "organization": "muzeul-national-george-enescu",
+    "title": "Muzeul Național George Enescu",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-10-27",
+    "last_resource_modified": "2016-10-27"
+   },
+   {
+    "organization": "muzeul-national-al-taranului-roman",
+    "title": "Muzeul Național al Țăranului Român",
+    "datasets": 21,
+    "resources": 21,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-02-12",
+    "last_resource_modified": "2026-02-12"
+   },
+   {
+    "organization": "administratia-nationala-de-meteorologie",
+    "title": "Administrația Națională de Meteorologie",
+    "datasets": 11,
+    "resources": 277,
+    "tabular_resources": 58,
+    "downloaded": 1,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-09-03",
+    "last_resource_modified": "2026-07-29"
+   },
+   {
+    "organization": "mai",
+    "title": "Ministerul Afacerilor Interne",
+    "datasets": 11,
+    "resources": 12,
+    "tabular_resources": 11,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2014-11-21",
+    "last_resource_modified": "2014-11-21"
+   },
+   {
+    "organization": "mmfpspv",
+    "title": "Ministerul Muncii și Solidarității Sociale",
+    "datasets": 10,
+    "resources": 294,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-05-12",
+    "last_resource_modified": "2026-05-12"
+   },
+   {
+    "organization": "agentia-de-plati-si-interventie-pentru-agricultura",
+    "title": "Agenţia de Plăţi şi Intervenţie pentru Agricultură",
+    "datasets": 5,
+    "resources": 5,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-11-20",
+    "last_resource_modified": "2026-11-19"
+   },
+   {
+    "organization": "oficiul-roman-pentru-drepturile-de-autor",
+    "title": "Oficiul Român pentru Drepturile de Autor",
+    "datasets": 8,
+    "resources": 9,
+    "tabular_resources": 8,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2018-06-15",
+    "last_resource_modified": "2018-04-04"
+   },
+   {
+    "organization": "primaria-comunei-gagesti-vs",
+    "title": "Primăria Comunei Găgești VS",
+    "datasets": 10,
+    "resources": 10,
+    "tabular_resources": 10,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-04-01",
+    "last_resource_modified": "2024-04-01"
+   },
+   {
+    "organization": "compania-nationala-de-investitii",
+    "title": "Compania Naţională de Investiţii",
+    "datasets": 17,
+    "resources": 26,
+    "tabular_resources": 26,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2021-04-15",
+    "last_resource_modified": "2021-04-15"
+   },
+   {
+    "organization": "muzeul-national-al-bucovinei",
+    "title": "Muzeul Național al Bucovinei",
+    "datasets": 16,
+    "resources": 17,
+    "tabular_resources": 4,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2026-08-21",
+    "last_resource_modified": "2026-01-14"
+   },
+   {
+    "organization": "primaria-municipiului-campia-turzii",
+    "title": "Primăria Municipiului Câmpia Turzii",
+    "datasets": 3,
+    "resources": 3,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-07-02",
+    "last_resource_modified": "2025-02-27"
+   },
+   {
+    "organization": "ministerul-energiei",
+    "title": "Ministerul Energiei",
+    "datasets": 21,
+    "resources": 21,
+    "tabular_resources": 16,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2019-09-30",
+    "last_resource_modified": "2019-09-30"
+   },
+   {
+    "organization": "politia-locala-ploiesti",
+    "title": "Poliția Locală Ploiești",
+    "datasets": 4,
+    "resources": 4,
+    "tabular_resources": 2,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2024-04-09",
+    "last_resource_modified": "2024-04-09"
+   },
+   {
+    "organization": "primaria-aricestii-rahtivani-prahova",
+    "title": "Primăria Ariceștii Rahtivani Prahova",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2018-03-15",
+    "last_resource_modified": "2018-03-15"
+   },
+   {
+    "organization": "primaria-orasului-copsa-mica",
+    "title": "Primăria Orașului Copșa Mică ",
+    "datasets": 2,
+    "resources": 2,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-08-25",
+    "last_resource_modified": "2023-08-25"
+   },
+   {
+    "organization": "mc",
+    "title": "Ministerul Culturii și Identității Naționale",
+    "datasets": 2,
+    "resources": 58,
+    "tabular_resources": 14,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-02-27",
+    "last_resource_modified": "2024-03-07"
+   },
+   {
+    "organization": "mts",
+    "title": "Ministerul Tineretului și Sportului",
+    "datasets": 16,
+    "resources": 19,
+    "tabular_resources": 19,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2017-09-13",
+    "last_resource_modified": "2017-09-13"
+   },
+   {
+    "organization": "aaas",
+    "title": "Autoritatea pentru Administrarea Activelor Statului",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-02-06",
+    "last_resource_modified": "2023-02-06"
+   },
+   {
+    "organization": "msi",
+    "title": "Ministerul Comunicațiilor și Societății Informaționale",
+    "datasets": 18,
+    "resources": 18,
+    "tabular_resources": 14,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2017-07-25",
+    "last_resource_modified": "2017-07-25"
+   },
+   {
+    "organization": "agentia-pentru-finantarea-investitiilor-rurale",
+    "title": "Agenția pentru Finanțarea Investițiilor Rurale",
+    "datasets": 3,
+    "resources": 7,
+    "tabular_resources": 5,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-07-26",
+    "last_resource_modified": "2023-07-26"
+   },
+   {
+    "organization": "institutia-prefectului-judetul-alba",
+    "title": "Instituția Prefectului - Județul Alba",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2018-09-19",
+    "last_resource_modified": "2018-09-19"
+   },
+   {
+    "organization": "directia-judeteana-pentru-sport-si-tineret-caras-severin",
+    "title": "Direcția Județeană pentru Sport și Tineret Caraș-Severin",
+    "datasets": 7,
+    "resources": 7,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2021-04-12",
+    "last_resource_modified": "2021-04-12"
+   },
+   {
+    "organization": "inspectoratul-general-al-jandarmeriei-romane",
+    "title": "Inspectoratul General al Jandarmeriei Române",
+    "datasets": 6,
+    "resources": 9,
+    "tabular_resources": 9,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2022-04-05",
+    "last_resource_modified": "2022-04-05"
+   },
+   {
+    "organization": "posta-romana",
+    "title": "Poşta Română",
+    "datasets": 2,
+    "resources": 6,
+    "tabular_resources": 6,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-09-06",
+    "last_resource_modified": "2016-09-06"
+   },
+   {
+    "organization": "primaria-municipiului-craiova",
+    "title": "Primăria Municipiului Craiova",
+    "datasets": 2,
+    "resources": 2,
+    "tabular_resources": 2,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2017-12-05",
+    "last_resource_modified": "2017-11-29"
+   },
+   {
+    "organization": "autoritatea-nationala-sanitara-veterinara-si-pentru-siguranta-alimentelor",
+    "title": "Autoritatea Națională Sanitară Veterinară și pentru Siguranța Alimentelor",
+    "datasets": 2,
+    "resources": 3,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2017-10-03",
+    "last_resource_modified": "2017-10-02"
+   },
+   {
+    "organization": "primaria-municipiului-brasov",
+    "title": "Primăria Municipiului Brașov",
+    "datasets": 1,
+    "resources": 3,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-08-09",
+    "last_resource_modified": "2023-08-09"
+   },
+   {
+    "organization": "pcbjp",
+    "title": "Primăria Comunei Berceni Județul Prahova",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-02-25",
+    "last_resource_modified": "2025-02-25"
+   },
+   {
+    "organization": "consiliul-superior-al-magistraturii",
+    "title": "Consiliul Superior al Magistraturii",
+    "datasets": 1,
+    "resources": 3,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-01-28",
+    "last_resource_modified": "2016-01-28"
+   },
+   {
+    "organization": "institutul-geologic-al-romaniei",
+    "title": "Institutul Geologic al Romaniei",
+    "datasets": 1,
+    "resources": 2,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-03-26",
+    "last_resource_modified": "2025-03-25"
+   },
+   {
+    "organization": "institutul-national-pentru-cercetare-si-formare-culturala",
+    "title": "Institutul Național pentru Cercetare și Formare Culturală",
+    "datasets": 2,
+    "resources": 15,
+    "tabular_resources": 9,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2022-03-29",
+    "last_resource_modified": "2022-03-29"
+   },
+   {
+    "organization": "institutul-national-de-cercetare-dezvoltare-in-informatica",
+    "title": "Institutul Naţional de Cercetare-Dezvoltare în Informatică",
+    "datasets": 5,
+    "resources": 10,
+    "tabular_resources": 10,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2016-10-28",
+    "last_resource_modified": "2016-10-28"
+   },
+   {
+    "organization": "primaria-orasului-ludus",
+    "title": "Primăria Orașului Luduș",
+    "datasets": 4,
+    "resources": 38,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-08-28",
+    "last_resource_modified": "2023-08-28"
+   },
+   {
+    "organization": "primaria-municipiului-timisoara",
+    "title": "Primăria Municipiului Timişoara",
+    "datasets": 2,
+    "resources": 3,
+    "tabular_resources": 3,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2014-11-21",
+    "last_resource_modified": "2014-11-21"
+   },
+   {
+    "organization": "primaria-municipiului-sebes",
+    "title": "Primăria Municipiului Sebeș",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-07-03",
+    "last_resource_modified": "2023-07-03"
+   },
+   {
+    "organization": "unitatea-executiva-pentru-finantarea-invatamantului-superior-cercetarii-dezvoltarii-si-inovarii",
+    "title": "Unitatea Executivă pentru Finanțarea Învățământului Superior, Cercetării, Dezvoltării și Inovării",
+    "datasets": 1,
+    "resources": 8,
+    "tabular_resources": 8,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2018-04-20",
+    "last_resource_modified": "2018-04-20"
+   },
+   {
+    "organization": "autoritatea-nationala-pentru-protectia-drepturilor-copilului-si-adoptie",
+    "title": "Autoritatea Națională pentru Protecția Drepturilor Copilului și Adopție",
+    "datasets": 2,
+    "resources": 3,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2018-09-17",
+    "last_resource_modified": "2018-09-17"
+   },
+   {
+    "organization": "primaria-municipiului-alba-iulia",
+    "title": "Primăria Municipiului Alba Iulia",
+    "datasets": 1,
+    "resources": 2,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-07-07",
+    "last_resource_modified": "2023-07-07"
+   },
+   {
+    "organization": "primaria-comunei-calinesti-ag",
+    "title": "Primăria Comunei Călinești AG",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-04-05",
+    "last_resource_modified": "2023-04-05"
+   },
+   {
+    "organization": "institutul-national-de-cercetare-dezvoltare-pentru-pedologie-agrochimie-si-protectia-mediului",
+    "title": "Institutul Național de Cercetare-Dezvoltare pentru Pedologie, Agrochimie și Protecția Mediului",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-05-09",
+    "last_resource_modified": "2025-02-03"
+   },
+   {
+    "organization": "metrorex-s-a",
+    "title": "METROREX S.A.",
+    "datasets": 1,
+    "resources": 2,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-03-07",
+    "last_resource_modified": "2025-03-07"
+   },
+   {
+    "organization": "ministerul-pentru-romanii-de-pretutindeni",
+    "title": "Ministerul pentru Românii de Pretutindeni",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2019-04-25",
+    "last_resource_modified": "2019-04-25"
+   },
+   {
+    "organization": "directia-generala-de-asistenta-sociala-si-protectia-copilului-sector-1",
+    "title": "Direcţia Generală  de Asistenţă  Socială şi Protecţia Copilului sector 1",
+    "datasets": 1,
+    "resources": 1,
+    "tabular_resources": 1,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2023-11-23",
+    "last_resource_modified": "2023-11-23"
+   },
+   {
+    "organization": "administratia-fluviala-a-dunarii-de-jos-galati",
+    "title": "Administrația Fluvială a Dunării de Jos Galați",
+    "datasets": 1,
+    "resources": 6,
+    "tabular_resources": 0,
+    "downloaded": 0,
+    "files_parsed": 0,
+    "tables": 0,
+    "tier_a": 0,
+    "tier_a_share": null,
+    "top_defects": [],
+    "last_update": "2025-03-07",
+    "last_resource_modified": "2025-03-07"
+   }
+  ]
+ },
+ "series": {
+  "source": "enrich.duckdb series, series_members; manifest.jsonl sha256 for duplicate files",
+  "series": 566,
+  "members": 10465,
+  "members_per_series": {
+   "median": 7.0,
+   "max": 408,
+   "series_with_10_or_more": 200
+  },
+  "series_across_datasets": 238,
+  "series_across_datasets_examples": [
+   {
+    "series_id": "5f95a178d2",
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Rezultate sesiune de finanțare proiecte culturale",
+    "members": 79,
+    "first_period": "2022",
+    "last_period": "2025",
+    "datasets": 8,
+    "example_url": "https://data.gov.ro/dataset/e1826dd4-714b-4249-8b05-c662f5db24da/resource/41c01549-ca01-44d3-8b0e-62f55dcee592/download/rezultate-sesiune-de-finantare-ii-2022-promovarea-culturii-scrise.ods"
+   },
+   {
+    "series_id": "94fd8905bd",
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Rezultate sesiune de finanțare proiecte culturale",
+    "members": 76,
+    "first_period": "2022",
+    "last_period": "2025",
+    "datasets": 8,
+    "example_url": "https://data.gov.ro/dataset/e1826dd4-714b-4249-8b05-c662f5db24da/resource/41c01549-ca01-44d3-8b0e-62f55dcee592/download/rezultate-sesiune-de-finantare-ii-2022-promovarea-culturii-scrise.ods"
+   },
+   {
+    "series_id": "d3e56d10b4",
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Rezultate sesiune de finanțare proiecte culturale",
+    "members": 48,
+    "first_period": "2022",
+    "last_period": "2025",
+    "datasets": 6,
+    "example_url": "https://data.gov.ro/dataset/e1826dd4-714b-4249-8b05-c662f5db24da/resource/5db9447f-1d4b-4939-acf4-aa04051165fb/download/rezultate-sesiune-de-finantare-ii-2022-educatie-prin-cultura.ods"
+   },
+   {
+    "series_id": "739ef49426",
+    "organization": "administratia-fondului-cultural-national",
+    "title": "Rezultate sesiune de finanțare proiecte editoriale",
+    "members": 4,
+    "first_period": "2022",
+    "last_period": "2023",
+    "datasets": 2,
+    "example_url": "https://data.gov.ro/dataset/528167b2-78e5-47d0-acab-a8f71552d141/resource/60f32948-d9a5-460d-a45e-d56d69d3e68e/download/rezultate-sesiune-de-finantare-iii-2022-carte.ods"
+   },
+   {
+    "series_id": "94c3cc64d9",
+    "organization": "agentia-nationala-a-functionarilor-publici",
+    "title": "Contracte achiziții publice I ANP",
+    "members": 4,
+    "first_period": "2025-Q2",
+    "last_period": "2026-Q1",
+    "datasets": 4,
+    "example_url": "https://data.gov.ro/dataset/cd659ea1-cfde-47af-b628-aca3886eb333/resource/fe569f57-c8dc-4a47-83b4-26153dfd06d1/download/contracte-de-achiziii-publice-derulate-in-derulare-in-trimestrul-ii-2025.xlsx"
+   }
+  ],
+  "header_drift": {
+   "series_with_drift": 177,
+   "columns_added": 252,
+   "columns_removed": 230,
+   "columns_renamed": 214,
+   "series_with_added": 119,
+   "series_with_removed": 108,
+   "series_with_renamed": 86,
+   "examples": [
+    {
+     "series_id": "7721c39eba",
+     "organization": "mmsc",
+     "title": "Climă Teme de date INSPIRE (în conformitate cu anexele la Directiva 2 CE )",
+     "members": 2,
+     "first_period": "2007",
+     "last_period": "2007",
+     "drift": [
+      "added: unspecified_mix_of_hfcs_1",
+      "added: unspecified_mix_of_pfcs_1",
+      "removed: unspecified_mix_of_hfcs_1_co2_equivalent_kt",
+      "removed: unspecified_mix_of_pfcs_1_co2_equivalent_kt"
+     ],
+     "example_url": "https://data.gov.ro/dataset/6b7e939f-965d-4de7-985f-bf38accfc1d4/resource/572e328a-2d04-461f-8fab-c97b6cc51506/download/inventarul-ges.xlsx"
+    },
+    {
+     "series_id": "babef06dc2",
+     "organization": "ms",
+     "title": "Achiziții derulate de unitățile sanitare publice in",
+     "members": 64,
+     "first_period": "2024",
+     "last_period": "2026",
+     "drift": [
+      "added: data_anulare_lot",
+      "added: motiv_anulare_lot",
+      "removed: castigator",
+      "removed: cui_castigator"
+     ],
+     "example_url": "https://data.gov.ro/dataset/c5a9935b-0067-4cb6-a0a8-5de9f8ee7d3c/resource/64966bb7-dfbb-4b53-8858-b9476c16db5a/download/raport-contracte-202412.xls"
+    },
+    {
+     "series_id": "59825460aa",
+     "organization": "mfe",
+     "title": "Proiecte contractate",
+     "members": 13,
+     "first_period": "2020-06-30",
+     "last_period": "2023-09-30",
+     "drift": [
+      "added: valoare_totala_eligibila_nerambursabila",
+      "added: cheltuieli_neeligibile_inclusiv_nfg",
+      "removed: plati_catre_beneficiari_lei",
+      "removed: plati_catre_beneficiari_lei_2"
+     ],
+     "example_url": "https://data.gov.ro/dataset/0bcc579f-f9ac-4ead-954d-e7950e29d97d/resource/ab656ea1-aba9-4c33-a514-1b05ba437d96/download/poim-lista-proiectelor-contractate-30-iunie-2020.xlsx"
+    },
+    {
+     "series_id": "c056a70657",
+     "organization": "mfe",
+     "title": "Proiecte contractate",
+     "members": 10,
+     "first_period": "2018-06-30",
+     "last_period": "2025-08-31",
+     "drift": [
+      "added: nr_crt",
+      "added: data_de_finalizare_data_finalizare_perioada_de_eligibilitate",
+      "removed: nr",
+      "removed: tip_apel_data_lansarii_data_inchidere_apel_de_proiecte"
+     ],
+     "example_url": "https://data.gov.ro/dataset/0bcc579f-f9ac-4ead-954d-e7950e29d97d/resource/9f78841a-575a-46af-95e1-acea7e057763/download/poim-lista-proiectelor-contractate-30-iunie-2018.xlsx"
+    },
+    {
+     "series_id": "a015ca0f48",
+     "organization": "mfe",
+     "title": "Proiecte contractate",
+     "members": 2,
+     "first_period": "2022-06-30",
+     "last_period": "2023-12-31",
+     "drift": [
+      "added: data_de_finalizare_data_finalizare_perioada_de_eligibilitate",
+      "added: cheltuieli_neeligibile_inclusiv_nfg",
+      "removed: tip_apel_data_lansarii_data_inchidere_apel_de_proiecte",
+      "removed: data_de_finalizare_a_proiectului"
+     ],
+     "example_url": "https://data.gov.ro/dataset/0bcc579f-f9ac-4ead-954d-e7950e29d97d/resource/1ccaba64-da76-43e5-bfc5-42f9f2437ae5/download/poim-lista-proiectelor-contractate-la-30-iunie-2022.xlsx"
+    }
+   ]
+  },
+  "duplicate_files": {
+   "groups": 136,
+   "surplus_files": 200,
+   "groups_across_datasets": 49,
+   "examples": [
+    {
+     "sha256": "3e4f61cf2c36",
+     "files": 15,
+     "urls": [
+      "https://data.gov.ro/dataset/09b98f17-a551-4f25-b897-41e16c39f1b8/resource/61a2ff8b-f977-4661-8879-877fd347a858/download/n_versiune_caen.csv",
+      "https://data.gov.ro/dataset/1102588d-2a6b-43c1-a20e-1fff9866d6e7/resource/dc04f3d5-038f-42ea-a3df-3003fd790b9f/download/n_versiune_caen.csv",
+      "https://data.gov.ro/dataset/238b4f02-19a5-446d-b4dc-780c4f3e88aa/resource/b4fc3a40-9bc3-47fd-898a-1a1063338d2f/download/n_versiune_caen.csv"
+     ]
+    },
+    {
+     "sha256": "45f207eb6634",
+     "files": 15,
+     "urls": [
+      "https://data.gov.ro/dataset/09b98f17-a551-4f25-b897-41e16c39f1b8/resource/69ec60b9-0b00-421f-b68b-ea45fb5c288a/download/n_caen.csv",
+      "https://data.gov.ro/dataset/1102588d-2a6b-43c1-a20e-1fff9866d6e7/resource/f0a4f8ec-72a7-4575-8fde-fdf260878b0c/download/n_caen.csv",
+      "https://data.gov.ro/dataset/238b4f02-19a5-446d-b4dc-780c4f3e88aa/resource/d48734e4-8961-49f9-ba6f-2e208161ce55/download/n_caen.csv"
+     ]
+    },
+    {
+     "sha256": "c3b4af92691f",
+     "files": 12,
+     "urls": [
+      "https://data.gov.ro/dataset/09b98f17-a551-4f25-b897-41e16c39f1b8/resource/a163e752-ddd1-430d-ae2f-23144e183018/download/n_stare_firma.csv",
+      "https://data.gov.ro/dataset/238b4f02-19a5-446d-b4dc-780c4f3e88aa/resource/90bb0080-6caf-4cda-88e3-25e01681648b/download/n_stare_firma.csv",
+      "https://data.gov.ro/dataset/412a12db-fd2d-48da-93e5-17fa083285db/resource/ab5b818e-4834-4ed2-90c2-e3d6e8a31b0d/download/n_stare_firma.csv"
+     ]
+    },
+    {
+     "sha256": "04d22a5f1eff",
+     "files": 4,
+     "urls": [
+      "https://data.gov.ro/dataset/7861a98f-4d5c-4faa-90d4-8e934ebd1782/resource/73fb5b8c-a1ed-41d8-9614-8196b91484dc/download/web_ip_ieme2023.csv",
+      "https://data.gov.ro/dataset/cc8de892-f661-4f6e-97c0-15f5271d8a13/resource/a1c88bb1-027a-4de3-8691-2f97fd76b53d/download/web_ip_ieme2024.csv",
+      "https://data.gov.ro/dataset/d3caacb6-2c08-445e-94e6-8d36d00ab250/resource/0b4a1a14-3ea7-457c-9266-62ebdf0ecfdb/download/web_ip_ieme2024.csv"
+     ]
+    },
+    {
+     "sha256": "07f42f7f7ef3",
+     "files": 4,
+     "urls": [
+      "https://data.gov.ro/dataset/7861a98f-4d5c-4faa-90d4-8e934ebd1782/resource/2de79441-0db1-468d-9e7e-ebc9b0f3ff17/download/web_bl_bs_sl_an2023.csv",
+      "https://data.gov.ro/dataset/cc8de892-f661-4f6e-97c0-15f5271d8a13/resource/ede2499f-f7dd-4362-994e-cda7de06e3da/download/web_bl_bs_sl_an2024.csv",
+      "https://data.gov.ro/dataset/d3caacb6-2c08-445e-94e6-8d36d00ab250/resource/b9f399d8-b641-4a23-9de7-a1dd4427b4b0/download/web_bl_bs_sl_an2024.csv"
+     ]
+    }
+   ]
+  },
+  "duplicate_period_members": 2017,
+  "duplicate_content_members": 268,
+  "duplicate_content_examples": [
+   {
+    "series_id": "24f7680fd3",
+    "organization": "agentia-nationala-pentru-locuinte",
+    "title": "Plati surse proprii-subventii ANL",
+    "members": 192,
+    "first_period": "2016-03",
+    "last_period": "2026-12",
+    "members_with_same_content": 57,
+    "example_url": "https://data.gov.ro/dataset/6c62a17e-8138-44b4-beed-c3d1db4551b0/resource/fb5b9dfd-debf-438c-9571-96c1bd17dec0/download/plati-anl-nou.xlsx"
+   },
+   {
+    "series_id": "eb2bf8565e",
+    "organization": "agentia-nationala-pentru-locuinte",
+    "title": "Plati surse proprii-subventii ANL",
+    "members": 118,
+    "first_period": "2016-03",
+    "last_period": "2026-12",
+    "members_with_same_content": 31,
+    "example_url": "https://data.gov.ro/dataset/6c62a17e-8138-44b4-beed-c3d1db4551b0/resource/fb5b9dfd-debf-438c-9571-96c1bd17dec0/download/plati-anl-nou.xlsx"
+   },
+   {
+    "series_id": "fca2da6beb",
+    "organization": "agentia-nationala-pentru-locuinte",
+    "title": "Plati surse proprii-subventii ANL",
+    "members": 40,
+    "first_period": "2019-02",
+    "last_period": "2026-03",
+    "members_with_same_content": 20,
+    "example_url": "https://data.gov.ro/dataset/6c62a17e-8138-44b4-beed-c3d1db4551b0/resource/0b3f0a1e-e70e-4962-aaa9-a0186e58fbe7/download/plati-anl-februarie-2019.xlsx"
+   },
+   {
+    "series_id": "2401f4b566",
+    "organization": "mdrap",
+    "title": "Programe Europene Stadiu contracte decizii de suspendare PCTE",
+    "members": 170,
+    "first_period": "2020-02-14",
+    "last_period": "2024-08-06",
+    "members_with_same_content": 5,
+    "example_url": "https://data.gov.ro/dataset/7473004f-4a5c-477e-a110-e425af3d3401/resource/7e4087b9-cadc-47f6-8ce0-2b987c906023/download/14-februarie-2020.xlsx"
+   },
+   {
+    "series_id": "33ebe46a7a",
+    "organization": "mdrap",
+    "title": "Programe Europene Stadiu contracte decizii de suspendare PCTE",
+    "members": 126,
+    "first_period": "2020-04-24",
+    "last_period": "2022-12-27",
+    "members_with_same_content": 5,
+    "example_url": "https://data.gov.ro/dataset/7473004f-4a5c-477e-a110-e425af3d3401/resource/dfefcf2a-b54e-46ca-9889-9d5a852cf21d/download/24-aprilie-2020.xlsx"
+   }
+  ],
+  "repeated_content_members": 2686,
+  "series_with_repeated_content": 110,
+  "repeated_content_examples": [
+   {
+    "series_id": "c773d4c71d",
+    "organization": "mj",
+    "title": "Registrul National ONG",
+    "members": 408,
+    "first_period": "2022-01-28",
+    "last_period": "2026-07-06",
+    "repeated_members": 145,
+    "example_url": "https://data.gov.ro/dataset/4cf005a9-a5e0-441b-accc-92eae8313620/resource/15859814-1eee-4e02-9b78-99ba5daaa17d/download/federatiilunaian2022depublicatsite.xlsx"
+   },
+   {
+    "series_id": "465ab54c10",
+    "organization": "mdrap",
+    "title": "Stadiu contracte Programe Europene",
+    "members": 109,
+    "first_period": "2023-01-06",
+    "last_period": "2026-01-30",
+    "repeated_members": 106,
+    "example_url": "https://data.gov.ro/dataset/e6d9afb0-915e-4651-ac0d-4f1c2c7e90e2/resource/4ec279f4-344c-43c8-b761-bb33ec3425dc/download/6-ianuarie-2023.xlsx"
+   },
+   {
+    "series_id": "f80bf4bcce",
+    "organization": "mdrap",
+    "title": "Stadiu contracte Programe Europene",
+    "members": 109,
+    "first_period": "2023-01-06",
+    "last_period": "2026-01-30",
+    "repeated_members": 106,
+    "example_url": "https://data.gov.ro/dataset/e6d9afb0-915e-4651-ac0d-4f1c2c7e90e2/resource/4ec279f4-344c-43c8-b761-bb33ec3425dc/download/6-ianuarie-2023.xlsx"
+   },
+   {
+    "series_id": "601f1bc6d7",
+    "organization": "mdrap",
+    "title": "Stadiu contracte Programe Europene",
+    "members": 92,
+    "first_period": "2023-09-08",
+    "last_period": "2026-01-30",
+    "repeated_members": 90,
+    "example_url": "https://data.gov.ro/dataset/2e738866-98ab-427c-a41b-bcd63ede8791/resource/0f402d4c-cc7b-4edf-8fa3-581fbc11dd43/download/8-septembrie-2023.xlsx"
+   },
+   {
+    "series_id": "6e5e2ef62c",
+    "organization": "mdrap",
+    "title": "Stadiu contracte Programe Europene",
+    "members": 92,
+    "first_period": "2023-09-08",
+    "last_period": "2026-01-30",
+    "repeated_members": 90,
+    "example_url": "https://data.gov.ro/dataset/2e738866-98ab-427c-a41b-bcd63ede8791/resource/0f402d4c-cc7b-4edf-8fa3-581fbc11dd43/download/8-septembrie-2023.xlsx"
+   }
+  ],
+  "weak_members": 89
+ },
+ "freshness": {
+  "source": "catalog jsonl: resource last_modified (created when empty); dataset date = latest of metadata_modified and resource dates",
+  "asof": "2026-12-08",
+  "resources_by_last_modified_year": {
+   "2013": 7,
+   "2014": 888,
+   "2015": 945,
+   "2016": 18060,
+   "2017": 583,
+   "2018": 1789,
+   "2019": 1028,
+   "2020": 2110,
+   "2021": 2287,
+   "2022": 2468,
+   "2023": 2169,
+   "2024": 2338,
+   "2025": 2813,
+   "2026": 2511
+  },
+  "resources_by_created_year": {
+   "2013": 337,
+   "2014": 721,
+   "2015": 1184,
+   "2016": 17720,
+   "2017": 587,
+   "2018": 1838,
+   "2019": 956,
+   "2020": 2126,
+   "2021": 2259,
+   "2022": 2472,
+   "2023": 2185,
+   "2024": 2333,
+   "2025": 2819,
+   "2026": 2459
+  },
+  "datasets_not_updated_for_2_years": 4202,
+  "share": 79.6,
+  "stale_datasets_with_tabular_resource": 3694,
+  "stale_cutoff": "2024-12-08",
+  "datasets_by_latest_update_year": {
+   "2014": 99,
+   "2015": 73,
+   "2016": 521,
+   "2017": 234,
+   "2018": 346,
+   "2019": 292,
+   "2020": 373,
+   "2021": 437,
+   "2022": 614,
+   "2023": 626,
+   "2024": 615,
+   "2025": 547,
+   "2026": 500
+  },
+  "stale_examples": [
+   {
+    "dataset": "numar-absolventi",
+    "organization": "institutul-de-studii-pentru-ordine-publica",
+    "latest_update": "2014-03-27",
+    "url": "https://data.gov.ro/dataset/numar-absolventi"
+   },
+   {
+    "dataset": "numar-programe",
+    "organization": "institutul-de-studii-pentru-ordine-publica",
+    "latest_update": "2014-03-27",
+    "url": "https://data.gov.ro/dataset/numar-programe"
+   },
+   {
+    "dataset": "cronica-cercetarilor-arheologice",
+    "organization": "institutul-national-al-patrimoniului",
+    "latest_update": "2014-11-21",
+    "url": "https://data.gov.ro/dataset/cronica-cercetarilor-arheologice"
+   },
+   {
+    "dataset": "referendumul-pentru-reducerea-numarului-de-parlamentari-la-maxim-300-persoane-2009",
+    "organization": "autoritatea-electorala-permanenta",
+    "latest_update": "2014-11-21",
+    "url": "https://data.gov.ro/dataset/referendumul-pentru-reducerea-numarului-de-parlamentari-la-maxim-300-persoane-2009"
+   },
+   {
+    "dataset": "date-statistice-privind-activitatea-de-prevenire-a-situatiilor-de-urgenta",
+    "organization": "inspectoratul-general-pentru-situatii-de-urgenta",
+    "latest_update": "2014-11-21",
+    "url": "https://data.gov.ro/dataset/date-statistice-privind-activitatea-de-prevenire-a-situatiilor-de-urgenta"
+   }
+  ],
+  "stale_share_by_organization_top": [
+   {
+    "organization": "autoritatea-electorala-permanenta",
+    "datasets": 24,
+    "stale": 24
+   },
+   {
+    "organization": "primaria-comunei-salistea-ab",
+    "datasets": 18,
+    "stale": 18
+   },
+   {
+    "organization": "autoritatea-nationala-pentru-cetatenie",
+    "datasets": 38,
+    "stale": 38
+   },
+   {
+    "organization": "anp",
+    "datasets": 32,
+    "stale": 32
+   },
+   {
+    "organization": "mt",
+    "datasets": 16,
+    "stale": 16
+   },
+   {
+    "organization": "ministerul-pentru-consultare-publica-si-dialog-civic",
+    "datasets": 18,
+    "stale": 18
+   },
+   {
+    "organization": "me",
+    "datasets": 43,
+    "stale": 43
+   },
+   {
+    "organization": "madr",
+    "datasets": 18,
+    "stale": 18
+   },
+   {
+    "organization": "agentia-nationala-antidrog",
+    "datasets": 10,
+    "stale": 10
+   },
+   {
+    "organization": "mai",
+    "datasets": 11,
+    "stale": 11
+   }
+  ]
+ },
+ "usability": {
+  "source": "data/data.gov.ro/spike-p10a/labels-tierA-*.csv (labels by hand; only tier-A tables); eval/runs/*/grade.txt and answers.json",
+  "tier_a_labels": [
+   {
+    "file": "labels-tierA-fresh-v5.csv",
+    "split": "fresh-seed19",
+    "sample_size": 40,
+    "column": "usable",
+    "counts": {
+     "yes": 37,
+     "partly": 3
+    },
+    "yes_share": 92.5,
+    "yes_or_partly_share": 100.0
+   },
+   {
+    "file": "labels-tierA-holdout-v5.csv",
+    "split": "holdout-seed17",
+    "sample_size": 50,
+    "column": "usable_final",
+    "counts": {
+     "partly": 12,
+     "yes": 36,
+     "no": 2
+    },
+    "yes_share": 72.0,
+    "yes_or_partly_share": 96.0
+   },
+   {
+    "file": "labels-tierA-holdout.csv",
+    "split": "holdout-seed13",
+    "sample_size": 50,
+    "column": "usable",
+    "counts": {
+     "no": 7,
+     "yes": 26,
+     "partly": 17
+    },
+    "yes_share": 52.0,
+    "yes_or_partly_share": 86.0
+   },
+   {
+    "file": "labels-tierA-tuning.csv",
+    "split": "tuning-seed11",
+    "sample_size": 104,
+    "column": "usable",
+    "counts": {
+     "yes": 73,
+     "partly": 26,
+     "no": 5
+    },
+    "yes_share": 70.2,
+    "yes_or_partly_share": 95.2
+   }
+  ],
+  "question_runs": [
+   {
+    "run": "2026-12-08-v4-sonnet",
+    "questions": 40,
+    "right_by_grader": 37,
+    "right_share_by_grader": 92.5,
+    "by_type": {
+     "one_value": {
+      "questions": 8,
+      "right": 8,
+      "share": 100.0
+     },
+     "filtered_list": {
+      "questions": 6,
+      "right": 6,
+      "share": 100.0
+     },
+     "group_by": {
+      "questions": 8,
+      "right": 7,
+      "share": 87.5
+     },
+     "over_time": {
+      "questions": 8,
+      "right": 8,
+      "share": 100.0
+     },
+     "top_n": {
+      "questions": 4,
+      "right": 4,
+      "share": 100.0
+     },
+     "must_refuse": {
+      "questions": 6,
+      "right": 4,
+      "share": 66.7
+     },
+     "TOTAL": {
+      "questions": 40,
+      "right": 37,
+      "share": 92.5
+     }
+    },
+    "tool_calls_mean": 5.65,
+    "tool_calls_median": 4.0,
+    "tool_calls_max": 35,
+    "answers_with_run_sql": 8,
+    "refused": 4,
+    "cited": 36,
+    "note": "grader result; the by-hand check of Opus is in docs/ACTIVITY.md (v4: 37 of 40, v5: 56 of 60)"
+   },
+   {
+    "run": "2026-12-08-v5-sonnet",
+    "questions": 60,
+    "right_by_grader": 55,
+    "right_share_by_grader": 91.7,
+    "by_type": {
+     "one_value": {
+      "questions": 15,
+      "right": 14,
+      "share": 93.3
+     },
+     "filtered_list": {
+      "questions": 7,
+      "right": 7,
+      "share": 100.0
+     },
+     "group_by": {
+      "questions": 9,
+      "right": 7,
+      "share": 77.8
+     },
+     "over_time": {
+      "questions": 8,
+      "right": 7,
+      "share": 87.5
+     },
+     "top_n": {
+      "questions": 5,
+      "right": 5,
+      "share": 100.0
+     },
+     "must_refuse": {
+      "questions": 16,
+      "right": 15,
+      "share": 93.8
+     },
+     "TOTAL": {
+      "questions": 60,
+      "right": 55,
+      "share": 91.7
+     }
+    },
+    "tool_calls_mean": 4.35,
+    "tool_calls_median": 3.5,
+    "tool_calls_max": 19,
+    "answers_with_run_sql": 0,
+    "refused": 15,
+    "cited": 50,
+    "note": "grader result; the by-hand check of Opus is in docs/ACTIVITY.md (v4: 37 of 40, v5: 56 of 60)"
+   }
+  ],
+  "note": "The label samples are small and were drawn from earlier parser versions (tuning, holdout, fresh); the tier-A share changed since."
+ },
+ "licences": {
+  "source": "catalog jsonl license_title (license_id when empty)",
+  "datasets_by_licence": {
+   "Creative Commons Attribution 4.0": 3375,
+   "OGL-ROU-1.0": 1704,
+   "none": 131,
+   "License Not Specified": 62,
+   "Other (Public Domain)": 2,
+   "ODC-PDDL-1.0": 1,
+   "Otra (Abierta)": 1,
+   "Creative Commons Attribution-NonCommercial 4.0": 1
+  },
+  "open_datasets": 5082,
+  "tier_a_tables_by_licence": {
+   "Creative Commons Attribution 4.0": 6818,
+   "OGL-ROU-1.0": 2025,
+   "License Not Specified": 4,
+   "Creative Commons Attribution-NonCommercial 4.0": 4
+  }
+ }
+}

@@ -1,5 +1,37 @@
 # Activity
 
+## 2026-12-08 — Opus review of P13 (quality report, wave 1)
+
+**Done**
+- Accepted the P13 script and findings on v5 (wave 1). Ran `tools/quality-report.py` again with `--no-csv-scan`: 1.4 s, the same funnel numbers. The JSON is `docs/quality/quality-v5.json` (149 KB).
+- Main numbers, wave 1:
+  - 39,996 resources; 19,695 tabular by the declared format; 5,780 in the download scope; 5,708 parsed; 16,530 tables; 8,851 tier A (53.5%).
+  - 67 files (1.2%) have a wrong format label.
+  - 80% of datasets have had no update for 2 years or more.
+  - Tier-A share by organization goes from 100% (ONRC, 67 tables) to 0% (Direcția Generală de Pașapoarte, 149 tables).
+
+**Decided**
+- **The page waits for the wave-2 numbers.** Wave 1 covers 771 datasets (15%). The download is at 12,400 of about 13,300 requests. After the wave-2 parse, the script runs again in seconds, and Opus builds the page from that JSON. Cost of a page on wave 1 now: a second page with other numbers in a few hours.
+- **The defect table counts parser repairs, not only what is left.** For example, "category written once" counts the tables that the parser filled. The page must say which defects the parser repairs and which stay. The JSON has tier A and not tier A for each class, which is enough for that split.
+
+## 2026-12-08 — P13 quality report script and findings (Sonnet)
+
+**Done**
+- `tools/quality-report.py`: one JSON file with funnel, formats, organizations, defects, series, freshness, usability and licences. Each section has a `source` key. Standard library plus duckdb. Output on v5: `docs/quality/quality-v5.json` (149 KB).
+- `docs/quality/data-gov-ro-findings.md`: the findings, for Opus to turn into a page.
+- Measured on v5: tier A is 8,851 of 16,530 tables (53.5%), from 531 of 5,277 datasets. Funnel: 39,996 resources, 19,695 tabular, 5,780 in scope, 5,753 downloaded, 5,708 parsed. 67 files (1.2%) have a wrong format label. 182 of 640 CSV files are not UTF-8. 4,202 datasets (79.6%) have no update for 2 years. 2,686 series members repeat the period before.
+- Run time: 26.8 s the first time (cold disk, CSV scan 7.5 s), 8.0 s the second time, 1.2 s the third time.
+
+**Hard**
+- The parser does not store the CSV encoding in the catalog (only in the debug log). The script reads the mirror CSV files instead (`--no-csv-scan` skips it).
+- "Download scope" is not in the manifest. The script rebuilds it with the `mirror-files.py` rule (`--since`, `--max-mb`); it gives 5,780, the same as the manifest. For wave 2, pass the wave-2 `--since` if it differs.
+- Defect classes overlap, and some are parser repairs, not final defects (title rows are in 64% of tables, 6,333 of them tier A). The JSON gives tier A and not tier A for each class.
+
+**Decided**
+- Examples: the stable pick is by the hash of the table id, with different organizations first. Cost of random picks: examples change on each run.
+- Hand-label figures come from the label files as they are (the v5 hold-out uses `usable_final`). They are small samples (40 and 50 tables) from several parser versions.
+- The funnel and the organization tables describe the downloaded part only (771 datasets, 15%). The findings say so first.
+
 ## 2026-12-08 — Second blind question run (v5, 60 questions); brief P12b3
 
 **Done**
