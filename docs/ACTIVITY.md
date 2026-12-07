@@ -1,5 +1,29 @@
 # Activity
 
+## 2026-12-07 — P10d api.py, first round on the P10c spike output (Sonnet)
+
+**Done**
+- `api.py` (FastAPI, DuckDB, MCP) and `tests/test_api.py` (9 tests). Run: `python3 api.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl`. It binds to 127.0.0.1 only.
+- Endpoints under `/v1`: `health`, `datasets`, `datasets/{name}`, `resources/{id}`, `tables`, `tables/{rid}/{sheet}/{table}`, `.../rows` (filters `col`, `__gt`, `__lt`, `__contains`; `_sort`, `_limit`, `_offset`, `_format=json|csv`), `columns`, `POST sql`. MCP at `POST /mcp` with `search_tables`, `describe_table`, `query_rows`, `run_sql`.
+- Every data answer has a `source` block (dataset URL, resource URL, licence, `parsed_at`, `parser_version`, confidence). The CSV answer carries the same data in `X-` headers.
+- Measured on the spike output (213 datasets, 268 ok resources, 515 tables): startup 1.4 s; `/tables?column=cui` 64 ms (first call; 10 ms later); one `rows` call 9 ms.
+- Tests: 82 in the repo; with the API venv all pass; with system Python 13 skip, the rest pass.
+
+**Hard**
+- Startup took 7.4 s at first. `executemany` for 40,000 resources was the cause (6.4 s). One insert of column lists with `unnest` takes 0.5 s.
+- DuckDB `lock_configuration` blocks `SET`, so the views and the folder rule must come before it. Order used: create views, `allowed_directories=[tables/]`, `enable_external_access=false`, `lock_configuration=true`. The views still read after the lock, and `read_csv('/etc/passwd')`, `glob('/*')` and a read of `catalog.duckdb` fail with "file system operations are disabled".
+- `fastapi` mounts no sub-app lifespan. The MCP session manager runs inside the API lifespan; the route of the FastMCP app is copied to the API router (path `/mcp`, no redirect).
+- The API needs `Host` checks for MCP (DNS-rebinding guard). Tests pass `allowed_hosts=['testserver']`.
+
+**Decided**
+- `column=` in `/tables` is an exact match on the slug or the source text (case-insensitive). `/columns?q=` and `/tables?q=` are substring searches. Cost of a substring `column=`: `cui` would match `cuiburi`.
+- The row endpoint and `/sql` both use the sandbox connection (views only). Cost: one path to audit. A direct `read_parquet` on the catalog path would need its own path check.
+- Filter values are cast by the catalog column type (BIGINT, DOUBLE, BOOLEAN) and passed as parameters. Column names are checked against the table's own columns and then quoted.
+- Statement check: `extract_statements`, exactly one, type `SELECT` (this includes `WITH`). Row limit 1,000 by `fetchmany`; time limit 10 s by `interrupt()` on a timer. Memory limit 1 GB, 2 threads.
+- MCP limits copied from `tempo-ins-dump`: wire size 72 KB (rows are halved until the answer fits), 120 calls per minute, 2 parallel operations. Not copied: the queue, the result cache, the row-scan admission check (no Parquet footer estimate yet).
+- Not built: no `Origin` allow-list beyond localhost, no auth, no per-client rate limit. Needed before any deploy.
+- Assumed, not measured: behaviour with 20,000 tables (view creation time and memory).
+
 ## 2026-12-07 — P10c parse-tables.py, first round on the 320 spike files (Sonnet)
 
 **Done**
