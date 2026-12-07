@@ -1,5 +1,6 @@
 # Releases
 
+- v0.18.0 — 2026-12-07 — P10a parse spike (`tools/parse-spike.py`): 320 sample files, about 87% give a good table; header rule right in 75% (hold-out).
 - v0.17.0 — 2026-12-07 — P10 waves: small and recent files first; files over 10 MB deferred (P10x).
 - v0.16.0 — 2026-12-07 — P10 design (data.gov.ro as a data API) and the P10a parse-spike brief.
 - v0.15.0 — 2026-12-07 — P8 `fetch-fields.py`: DataStore headers, row counts and 3 sample rows for all 4,500 data.gov.ro DataStore tables, in about 420 requests.

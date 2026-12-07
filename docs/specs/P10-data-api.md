@@ -4,7 +4,7 @@ Status: draft, 2026-12-07. Owner goal (2026-12-07): "transform data.gov.ro data 
 
 ## Problem
 
-data.gov.ro publishes files, not data. The portal API (CKAN 2.8.3) gives cell values only for resources in its DataStore: 4,500 of 39,804 (11.3%). DataPusher made those tables from the first sheet and the first row, so many headers are wrong. For the other 89%, a user must download a file and parse it by hand.
+data.gov.ro publishes files, not data. The portal API (CKAN 2.8.3) gives cell values only for resources in its DataStore: 4,500 of 39,804 (11.3%). DataPusher made those tables from the first sheet only, with a guessed header row. For the other 89%, a user must download a file and parse it by hand.
 
 ## What the portal holds (measured 2026-12-07, catalog of 2026-10-27)
 
@@ -58,11 +58,19 @@ Measured on the catalog of 2026-12-07 (tabular formats; a file of unknown size c
 - Wave 1 keeps recent data: datasets with a resource created since 2023-01-01. That gives 9,213 files, 1,920 datasets and 82 organizations; 2,712 of the files are also in the portal DataStore. Other cuts: since 2025, 5,797 files; since 2021, 13,061 files.
 - The large files of ONRC, MF and SEAP are already inputs of `institutii-publice`. P10x must agree on one owner for them with that project.
 
+## P10a results (measured 2026-12-07, 320 sample files; details in `docs/ACTIVITY.md`)
+
+- Files with a good table (a header, 2 or more data rows, 2 or more columns): XLSX 86%, XLS 89%, CSV 87%, ODS 95%. ANPM XML: 13 of 20 files hold readings; 7 hold only station lists.
+- Header rule v2: right in 75% of the hold-out labels (85% on the tuning labels).
+- Forecast for all 39,996 resources: 59-63% give a table with the right header (tabular plus ANPM).
+- Forecast for wave 1 (9,211 files): 89% give a good table; 66-75% with the right header. The sample holds 137 wave-1 files, so each rate is about ±10 points.
+- The parser must handle: the real format by magic bytes (`format` is wrong in about 2% of files), cp1250 and UTF-16 CSV, delimiters `;` `|` `^`, title rows (half of the labeled files), headers on 2 or more rows, several tables per sheet, totals rows, notes below the table, float header names, two-column data dictionaries.
+
 ## Decisions
 
 | Decision | Rationale | Cost of the alternative |
 |---|---|---|
-| Parse the files ourselves; do not depend on the portal DataStore. | The DataStore covers 11%, and DataPusher reads only the first sheet and the first row. | A proxy to `datastore_search` is a few lines, but it covers 11% with poor headers. We keep the DataStore as a reference to measure our parser (P8 output). |
+| Parse the files ourselves; do not depend on the portal DataStore. | The DataStore covers 11%, and DataPusher reads only the first sheet. | A proxy to `datastore_search` is a few lines, but it covers 11% with poor headers. We keep the DataStore as a reference to measure our parser (P8 output). |
 | Parquet per table plus DuckDB, served by FastAPI. | It is the stack of `tempo-ins-dump`: the MCP service and the deploy templates exist. Parquet files are compact and can also be a bulk download. | Datasette on SQLite gives a full JSON API and a UI with no code. But it is a second stack, and SQLite holds a second full copy of the data. |
 | `python-calamine` for all spreadsheet formats. | One fast reader for XLS, XLSX and ODS. It reads all sheets. | `openpyxl` plus `xlrd` plus `odfpy`: three readers, slower. |
 | Waves by size and age: small, recent files first; files over 10 MB deferred (P10x). | The first API needs about 2.5 GB and one simple parser. The large files hold 95% of the bytes and most of the technical risk. | A full mirror first: about 65 GB, and the API waits for the hardest files. |

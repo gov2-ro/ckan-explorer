@@ -1,5 +1,24 @@
 # Activity
 
+## 2026-12-07 — P10a parse spike (Sonnet)
+
+**Done**
+- `tools/parse-spike.py` (sub-commands `sample`, `download`, `parse`, `report`). Output in `data/data.gov.ro/spike-p10a/` (gitignored): `sample.csv`, `download.jsonl`, `report.jsonl`, `labels.csv` (40), `labels-holdout.csv` (12), `summary.json`, `summary-rule-v1.json`.
+- Sample (seed 42): 320 resources (100 XLSX, 90 XLS, 80 CSV, 30 ODS, 20 ANPM XML). 320 requests, 303 MB received, 120 MB kept on DCx2. HTTP 200: 314; 404: 1; time-out: 5 (all ODS; the 404 is a CSV). 17 files passed 10 MB (unknown size) and were dropped.
+- Parse: 277 tabular and 20 XML files parsed without error. Median parse time 3 ms per file; maximum 1.5 s.
+- Files with at least one good table (header found, 2+ data rows, 2+ columns): XLSX 85 of 99, XLS 79 of 89, CSV 59 of 68, ODS 20 of 21. ANPM: 13 of 20 hold readings; 7 hold only station and parameter lists.
+- Header rule v2 is right on 34 of 40 labels (85%). It is tuned on those labels. On 12 fresh labels it is right on 9 (75%). Rule v1 was right on 24 of 40 (60%).
+
+**Hard**
+- Rule v1 failed on header rows with merged cells (few cells filled), on a title or blank rows between the header and the data, and on a data row that follows a one-cell row. v2 relaxes the fill share to 40%, looks 3 rows ahead, and joins a small text block to the next block.
+- Still wrong: two-column data dictionaries (header is the first row of data), one-column CSV files with a wrong delimiter (`^`, `,` inside one cell), and header cells with line breaks.
+- DuckDB `read_csv` needs `parallel=False` with `null_padding` for quoted line breaks. One CSV is UTF-16.
+- A file labelled ODS is a Word file (8623734c). 6 of 297 files have a real format that differs from the `format` field.
+
+**Decided**
+- The ODS quota needed an org cap of 15 (not 10): only 7 organizations publish ODS, and only 3 ODS files are in the DataStore. The missing DataStore files moved to the non-DataStore half. Cost of the alternative: 18 ODS files only.
+- The forecast counts truncated files (over 10 MB) out of the sample and gives them the rate of their format.
+
 ## 2026-12-07 — P10 design: data.gov.ro as a data API (session goal)
 
 **Done**

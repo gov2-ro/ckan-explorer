@@ -6,7 +6,7 @@ Status: revised 2026-12-07 (batched SQL method). First draft 2026-10-27. Input: 
 
 For each resource that is in the CKAN DataStore, record its fields (column names), its row count and the first rows as a sample. The script fetches no other rows.
 
-The sample is necessary. DataPusher takes the first row of the file as the header. Many Excel files have a title row above the real header, and then the real header is in the sample.
+The sample is necessary. DataPusher reads only the first sheet, and it guesses the header row. Many Excel files have title rows above the real header. When the guess is wrong, the real header is in the sample. (P10a measured: the DataPusher header equals the spike header in 89 of 115 files, and it is right in 17 of 19 labeled files.)
 
 ## Prior art (checked 2026-10-27, 2026-12-07)
 
