@@ -25,6 +25,7 @@ python enrich-catalog.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl 
 
 - `table_class`: table id, kind (`data`, `lookup`, `text`, `layout`, `fragment`), tier (`A`, `B`, `C`), reasons (list), `translation_of` (table id or null), language guess (`ro`, `en`, `mixed`).
 - `series`: series id, organization, title (the dataset title with the period words removed), column signature, member count, first and last period, view name `s_<n>`.
+- `series_columns`: series id, canonical column name, member table id, source column name (null when absent), match score.
 - `series_members`: series id, table id, period (`YYYY`, `YYYY-MM`, `YYYY-Qn` or `YYYY-Sn`), period source (`resource_name`, `dataset_title`, `sheet_name`, `file_name`, `created`).
 
 ## Step 1: label first
@@ -46,6 +47,13 @@ Pick 100 tables at random (seed 7) from the v2 catalog, stratified by real forma
   - Split a group when the dataset titles, with the period words removed, differ a lot.
   - The group can span datasets; ANOFM monthly unemployment is the test case (`somajul-inregistrat-*` datasets).
   - Extract the period as the spec says. When two members get the same period, keep both and add the issue `duplicate_period`.
+- **Header drift (added 2026-12-07, owner).** Publishers change the header wording between periods (MDRAP `proiecte ... din sume` against `proiectele ... din sumele`; ONRC `versiune_caen` against `id_versiune`). Exact signatures group 10,872 tables within an organization; a Jaccard of 0.6 or more groups 11,299, and column renames add more.
+  - Column match: normalize names (case, diacritics, punctuation, Romanian article and plural endings such as -le, -ul, -ului, -lor, -ele, -ile). Match on equal names, or on high token overlap or string similarity (start at 0.85; tune). Position breaks ties.
+  - Two tables of one organization join a series when 60% or more of their columns match (2 or more), and the dataset titles are similar without the period words. Never across organizations.
+  - Output `series_columns`: series id, canonical name (most frequent form; the newest member breaks a tie), member table id, source column name (null when absent), match score. The series view maps member columns to canonical names; a missing column is NULL.
+  - `review-series.csv`: joins with a match score under 0.95. Label 30 candidate joins (yes/no) before tuning; report the precision.
+  - Report per series: columns added, removed and renamed over time.
+  - Test: `test_series_tolerates_renamed_and_added_columns`.
 
 ## `api.py` and explorer changes
 
