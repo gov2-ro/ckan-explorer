@@ -1,5 +1,20 @@
 # Activity
 
+## 2026-12-07 — API docs walkthrough and search without diacritics (Opus)
+
+**Done**
+- `/docs` starts with a walkthrough "From a search to the cell values": 5 steps with live links (find, describe, rows, SQL, MCP). Routes are in groups (1. Find, 2. Describe, 3. Data, Service), with a summary each. Each "Try it out" form has examples: search words, the school network and procurement ids, sort columns, and 4 SQL queries (schools by county, top buyers with CUI, procedures by type, columns of a view).
+- Search folds diacritics (`strip_accents(lower(...))`) in `/datasets`, `/tables`, `/columns` and the `__contains` row filter. `q=scoala` and `q=școală` give the same 9 tables.
+- Measured on wave 1: every example link answers 200; `/tables?q=scoala` 0.54 s (the fold runs over 1.26 million column rows); other searches 15-80 ms; startup 41 s (31 s before; the round-2 parser reads the same disk now). 9 API tests pass.
+
+**Hard**
+- The unemployment table (ANOFM, `rata.csv`) gives 6.13 unemployed for Alba; the file says `6.130`, with `4,03` in the same row. Parser v1 reads a dot thousands separator as a decimal point. Sent to the round-2 agent as a must-fix, with the rule: a wrong number is worse than text.
+
+**Decided**
+- The examples use fixed ids from the wave-1 output (constants at the top of `api.py`). Cost of the alternative: examples picked at startup are less clear, and a test cannot pin them.
+- The unemployment table is not an example until round 2 fixes the numbers.
+- Filters on rows are free query parameters, so the form cannot show them. The walkthrough and the route text give them as links.
+
 ## 2026-12-07 — Wave-1 parse and the API on real data (Opus)
 
 **Done**

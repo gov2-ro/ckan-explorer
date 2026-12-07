@@ -14,7 +14,7 @@ import argparse, csv, io, json, logging, math, os, re, sys, threading, time
 
 import duckdb
 import anyio
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
@@ -30,6 +30,83 @@ MCP_CALLS_PER_MINUTE = 120
 MCP_PARALLEL = 2
 OPS = {'gt': '>', 'lt': '<'}
 VIEW_RE = re.compile(r't_[0-9a-f_]+_s\d+_t\d+')
+
+# ---------------------------------------------------------------- docs (/docs page)
+# The examples come from the wave-1 output (datasets active since 2025, parsed 2026-12-07).
+# On another parsed output they can give 404.
+SCHOOLS = '280d52b6-4c5e-489d-9b48-3dd8961f56e0'      # Rețea școlară 2025-2026, 18,022 rows
+PROC = '34251237-79c6-4af0-bfdf-a8bf30eae62a'         # Achiziții publice 2024, April-June, 8,990 rows
+V_SCHOOLS = 't_280d52b6_4c5e_489d_9b48_3dd8961f56e0_s0_t0'
+V_PROC = 't_34251237_79c6_4af0_bfdf_a8bf30eae62a_s0_t0'
+
+
+def link(path):
+    return '[`%s`](%s)' % (path, path.replace(' ', '%20'))
+
+
+DOCS = f'''Read-only API over the tables that the parser finds in the files of data.gov.ro.
+The portal publishes files; this API gives the cell values.
+
+## From a search to the cell values
+
+Click the links: each one opens a live answer. The examples use two tables:
+the school network 2025-2026, and the public procurement notices of April-June 2024.
+
+**1. Find a table.** Search words in the dataset title, the sheet name or a column name.
+Diacritics are optional: `scoala` finds `școală`.
+- {link('/v1/tables?q=achizitii&min_confidence=0.9')}: tables about public procurement.
+- {link('/v1/tables?column=cui')}: tables with a column named CUI (company tax code).
+- {link('/v1/columns?q=siruta')}: columns with SIRUTA codes (localities), and their tables.
+- {link('/v1/datasets?q=retea scolara')}, then {link('/v1/datasets/retea-scolara-2025-2026')}: start from a dataset.
+
+**2. Describe the table.** Column names and types, the header text in the file, the confidence,
+the issues that the parser found, and the SQL view name. A table id is `<resource id>/<sheet>/<table>`.
+- {link(f'/v1/tables/{SCHOOLS}/0/0')}
+- {link(f'/v1/resources/{SCHOOLS}')}: the file, its real format, and all its tables.
+
+**3. Read rows.** Filter with `column=value`, `column__gt=`, `column__lt=` or `column__contains=`.
+Sort with `_sort=column` or `_sort=-column`. Page with `_limit` (1000 or less) and `_offset`.
+- Rural schools in Cluj county: {link(f'/v1/tables/{SCHOOLS}/0/0/rows?judet_pj=CJ&mediu_loc_unitate=RURAL&_limit=5')}
+- The largest procedures in Cluj: {link(f'/v1/tables/{PROC}/0/0/rows?judet=Cluj&valoare_estimata_procedura__gt=1000000&_sort=-valoare_estimata_procedura&_limit=5')}
+- Schools whose name contains "Eminescu": {link(f'/v1/tables/{SCHOOLS}/0/0/rows?denumire_lunga_unitate__contains=eminescu&_limit=5')}
+- The same answer as CSV: add `&_format=csv`, for example {link(f'/v1/tables/{SCHOOLS}/0/0/rows?judet_pj=CJ&_limit=20&_format=csv')}.
+
+**4. Query with SQL.** Open **POST /v1/sql** below, click *Try it out*, and pick an example.
+The query is one read-only `SELECT` over the table views. Limits: 1,000 rows and 10 seconds.
+
+**5. Use it from an AI assistant.** The MCP endpoint `/mcp` (streamable HTTP) has four tools:
+`search_tables`, `describe_table`, `query_rows` and `run_sql`.
+
+## Source and confidence
+
+Each data answer has a `source` block: the dataset and file URLs on data.gov.ro, the licence,
+the parse date, the parser version and the table confidence. Cite the source when you use the data.
+The confidence (0 to 1) tells how sure the parser is about the header row and the table edges.
+Under 0.7, compare the table with the source file.
+'''
+
+TAGS = [{'name': '1. Find', 'description': 'Search datasets, tables and columns.'},
+        {'name': '2. Describe', 'description': 'Metadata of a dataset, a file (resource) or a table.'},
+        {'name': '3. Data', 'description': 'Rows of one table, or SQL over all tables.'},
+        {'name': 'Service', 'description': 'Status of the API.'}]
+
+
+def ex(**kw):
+    """openapi_examples from name=(summary, value)."""
+    return {k: {'summary': s, 'value': v} for k, (s, v) in kw.items()}
+
+
+EX_RID = ex(schools=('School network 2025-2026', SCHOOLS), procurement=('Public procurement, April-June 2024', PROC))
+EX_SQL = ex(
+    schools_by_county=('School units by county, with the rural ones', {'sql':
+        f"select judet_pj, count(*) as units, count(*) filter (where mediu_loc_unitate = 'RURAL') as rural\n"
+        f"from {V_SCHOOLS}\ngroup by judet_pj order by units desc"}),
+    top_buyers=('Top 10 buyers by estimated value (RON), with their CUI', {'sql':
+        f"select autoritate_contractanta, cui, count(*) as procedures, sum(valoare_estimata_procedura) as value_ron\n"
+        f"from {V_PROC}\nwhere moneda = 'RON'\ngroup by 1, 2 order by value_ron desc limit 10"}),
+    procedure_types=('Procedures by type and state', {'sql':
+        f"select tip_procedura, stare_procedura, count(*) as n\nfrom {V_PROC}\ngroup by 1, 2 order by n desc"}),
+    columns=('Columns and types of a view', {'sql': f"select column_name, column_type from (describe {V_SCHOOLS})"}))
 
 
 class ApiError(Exception):
@@ -187,10 +264,10 @@ class Api:
         self.page(limit, offset)
         w, p = [], []
         if q:
-            w.append("(contains(lower(coalesce(d.title,'')), lower(?)) or contains(lower(coalesce(d.name,'')), lower(?)))")
+            w.append("(contains(strip_accents(lower(coalesce(d.title,''))), strip_accents(lower(?))) or contains(strip_accents(lower(coalesce(d.name,''))), strip_accents(lower(?))))")
             p += [q, q]
         if org:
-            w.append("(d.org_name = ? or contains(lower(coalesce(d.org_title,'')), lower(?)))")
+            w.append("(d.org_name = ? or contains(strip_accents(lower(coalesce(d.org_title,''))), strip_accents(lower(?))))")
             p += [org, org]
         base = ("from ds d join (select r.package_id, count(*) as tables, count(distinct t.resource_id) as resources from cat.tables t "
                 "join cat.resources r on r.resource_id=t.resource_id group by 1) g on g.package_id=d.id" + (' where ' + ' and '.join(w) if w else ''))
@@ -234,14 +311,14 @@ class Api:
         self.page(limit, offset)
         w, p = [], []
         if q:
-            w.append("(contains(lower(coalesce(d.title,'')), lower(?)) or contains(lower(coalesce(t.sheet_name,'')), lower(?)) or exists("
-                     "select 1 from cat.columns c where c.table_id=t.table_id and (contains(lower(c.name), lower(?)) or contains(lower(c.source_text), lower(?)))))")
+            w.append("(contains(strip_accents(lower(coalesce(d.title,''))), strip_accents(lower(?))) or contains(strip_accents(lower(coalesce(t.sheet_name,''))), strip_accents(lower(?))) or exists("
+                     "select 1 from cat.columns c where c.table_id=t.table_id and (contains(strip_accents(lower(c.name)), strip_accents(lower(?))) or contains(strip_accents(lower(c.source_text)), strip_accents(lower(?))))))")
             p += [q, q, q, q]
         if org:
-            w.append("(d.org_name = ? or contains(lower(coalesce(d.org_title,'')), lower(?)))")
+            w.append("(d.org_name = ? or contains(strip_accents(lower(coalesce(d.org_title,''))), strip_accents(lower(?))))")
             p += [org, org]
         if column:
-            w.append("exists(select 1 from cat.columns c where c.table_id=t.table_id and (lower(c.name)=lower(?) or lower(c.source_text)=lower(?)))")
+            w.append("exists(select 1 from cat.columns c where c.table_id=t.table_id and (strip_accents(lower(c.name))=strip_accents(lower(?)) or strip_accents(lower(c.source_text))=strip_accents(lower(?))))")
             p += [column, column]
         if min_confidence is not None:
             w.append('t.confidence >= ?')
@@ -255,7 +332,7 @@ class Api:
         self.page(limit, offset)
         w, p = '', []
         if q:
-            w = ' where contains(lower(c.name), lower(?)) or contains(lower(c.source_text), lower(?))'
+            w = ' where contains(strip_accents(lower(c.name)), strip_accents(lower(?))) or contains(strip_accents(lower(c.source_text)), strip_accents(lower(?)))'
             p = [q, q]
         total = self.cat('select count(*) as n from cat.columns c' + w, p)[0]['n']
         rows = self.cat('select c.table_id, c.position, c.source_text, c.name, c.type, c.empty_share, d.title as dataset, d.name as dataset_name '
@@ -284,7 +361,7 @@ class Api:
             if col not in cols or op not in ('eq', 'gt', 'lt', 'contains'):
                 raise ApiError(400, 'unknown column or filter: %s' % key)
             if op == 'contains':
-                w.append('contains(lower(cast(%s as varchar)), lower(?))' % qid(col))
+                w.append('contains(strip_accents(lower(cast(%s as varchar))), strip_accents(lower(?)))' % qid(col))
                 p.append(val)
                 continue
             try:
@@ -408,8 +485,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
         async with fm.session_manager.run():
             yield
 
-    app = FastAPI(title='data.gov.ro tables API', version='0.1', lifespan=lifespan,
-                  description='Read-only API over tables parsed from data.gov.ro files. Every data answer has a source block.')
+    app = FastAPI(title='data.gov.ro tables API', version='0.1', lifespan=lifespan, description=DOCS, openapi_tags=TAGS)
     app.state.api = api
 
     @app.exception_handler(ApiError)
@@ -419,35 +495,63 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
     def tid(rid, sheet, table):
         return '%s/%d/%d' % (rid, sheet, table)
 
-    @app.get('/v1/health')
+    RID = Path(description='Resource id (one file on data.gov.ro).', openapi_examples=EX_RID)
+    SHEET = Path(description='Sheet index in the file, from 0. A CSV file has sheet 0.', openapi_examples=ex(first=('First sheet', 0)))
+    TABLE = Path(description='Table index in the sheet, from 0.', openapi_examples=ex(first=('First table', 0)))
+
+    @app.get('/v1/health', tags=['Service'], summary='Counts and parse date')
     def health():
         return api.health()
 
-    @app.get('/v1/datasets')
-    def datasets(q: str = None, org: str = None, limit: int = 50, offset: int = 0):
-        return api.datasets(q, org, limit, offset)
+    @app.get('/v1/datasets', tags=['1. Find'], summary='Search datasets that have tables')
+    def datasets(q: str = Query(None, description='Words in the dataset title or name.',
+                                openapi_examples=ex(schools=('School network', 'retea scolara'), procurement=('Public procurement', 'achizitii'),
+                                                    unemployment=('Unemployment', 'somaj'))),
+                 org: str = Query(None, description='Organization slug, or a part of its name.',
+                                  openapi_examples=ex(none=('Any organization', ''), finance=('Ministry of Finance', 'finantelor'))),
+                 limit: int = 50, offset: int = 0):
+        return api.datasets(q or None, org or None, limit, offset)
 
-    @app.get('/v1/datasets/{name}')
-    def dataset(name: str):
+    @app.get('/v1/datasets/{name}', tags=['2. Describe'], summary='One dataset: metadata, files and their tables')
+    def dataset(name: str = Path(description='Dataset name (the slug in the data.gov.ro URL).',
+                                 openapi_examples=ex(schools=('School network 2025-2026', 'retea-scolara-2025-2026'),
+                                                     procurement=('Public procurement 2024', 'achizitii-publice-2024')))):
         return api.dataset(name)
 
-    @app.get('/v1/resources/{rid}')
-    def resource(rid: str):
+    @app.get('/v1/resources/{rid}', tags=['2. Describe'], summary='One file: status, real format and tables')
+    def resource(rid: str = RID):
         return api.resource(rid)
 
-    @app.get('/v1/tables')
-    def tables(q: str = None, org: str = None, column: str = None, min_confidence: float = None, limit: int = 50, offset: int = 0):
-        return api.tables(q, org, column, min_confidence, limit, offset)
+    @app.get('/v1/tables', tags=['1. Find'], summary='Search tables by title, sheet or column')
+    def tables(q: str = Query(None, description='Words in the dataset title, the sheet name or a column name.',
+                              openapi_examples=ex(procurement=('Public procurement', 'achizitii'), budget=('Budget', 'buget'),
+                                                  unemployment=('Unemployment', 'somaj'))),
+               org: str = Query(None, description='Organization slug, or a part of its name.'),
+               column: str = Query(None, description='Exact column name (SQL name or header text in the file).',
+                                   openapi_examples=ex(none=('Any column', ''), cui=('CUI (company tax code)', 'cui'),
+                                                       siruta=('SIRUTA (locality code)', 'cod_siruta_unitate'))),
+               min_confidence: float = Query(None, ge=0, le=1, description='Keep tables at this confidence or more.',
+                                             openapi_examples=ex(good=('Good tables only (clear the field for all)', 0.9))),
+               limit: int = 50, offset: int = 0):
+        return api.tables(q or None, org or None, column or None, min_confidence, limit, offset)
 
-    @app.get('/v1/tables/{rid}/{sheet}/{table}')
-    def table(rid: str, sheet: int, table: int):
+    @app.get('/v1/tables/{rid}/{sheet}/{table}', tags=['2. Describe'], summary='One table: columns, confidence, issues, SQL view name')
+    def table(rid: str = RID, sheet: int = SHEET, table: int = TABLE):
         return api.table(tid(rid, sheet, table))
 
-    @app.get('/v1/tables/{rid}/{sheet}/{table}/rows')
-    def rows(request: Request, rid: str, sheet: int, table: int, sort: str = Query(None, alias='_sort'),
-             limit: int = Query(100, alias='_limit'), offset: int = Query(0, alias='_offset'),
+    @app.get('/v1/tables/{rid}/{sheet}/{table}/rows', tags=['3. Data'], summary='Rows of one table, with filters, sort and paging')
+    def rows(request: Request, rid: str = RID, sheet: int = SHEET, table: int = TABLE,
+             sort: str = Query(None, alias='_sort', description='A column name; a leading "-" sorts high to low.',
+                               openapi_examples=ex(none=('Source order', ''), value=('Procurement: largest value first', '-valoare_estimata_procedura'),
+                                                   name=('Schools: by name', 'denumire_lunga_unitate'))),
+             limit: int = Query(100, alias='_limit', description='Rows per page, 1000 or less.'),
+             offset: int = Query(0, alias='_offset'),
              fmt: str = Query('json', alias='_format', pattern='^(json|csv)$')):
-        """Filters are query parameters: col=value, col__gt=v, col__lt=v, col__contains=text."""
+        """Filters are extra query parameters, so the form below cannot show them. Type them in the URL:
+        `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`. Example:
+        `/v1/tables/34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0/rows?judet=Cluj&valoare_estimata_procedura__gt=1000000&_sort=-valoare_estimata_procedura`.
+        The column names are in the table description."""
+        sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
         out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset)
         if fmt == 'json':
@@ -463,12 +567,17 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
                                  'X-Parser-Version': str(s['parser_version']), 'X-Confidence': str(s['confidence']),
                                  'X-Total-Rows': str(out['total'])})
 
-    @app.get('/v1/columns')
-    def columns(q: str = None, limit: int = 100, offset: int = 0):
-        return api.columns(q, limit, offset)
+    @app.get('/v1/columns', tags=['1. Find'], summary='Search columns across all tables')
+    def columns(q: str = Query(None, description='A part of the column name or of the header text in the file.',
+                               openapi_examples=ex(siruta=('SIRUTA codes', 'siruta'), cui=('CUI codes', 'cui'), county=('County', 'judet'))),
+                limit: int = 100, offset: int = 0):
+        return api.columns(q or None, limit, offset)
 
-    @app.post('/v1/sql')
-    def sql(body: SqlBody):
+    @app.post('/v1/sql', tags=['3. Data'], summary='Read-only SQL over the table views')
+    def sql(body: SqlBody = Body(openapi_examples=EX_SQL)):
+        """One `SELECT` (or `WITH`) statement over the table views. A view name is `t_<resource id>_s<sheet>_t<table>`,
+        with `_` for `-`; the table description gives it. Limits: 1,000 rows and 10 seconds.
+        The SQL cannot read files, attach databases or change settings."""
         return api.run_sql(body.sql)
 
     for r in sub.routes:                    # the /mcp route; its lifespan is run above
