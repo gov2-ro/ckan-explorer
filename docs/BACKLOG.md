@@ -29,7 +29,7 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
   - [ ] P10c follow-up: the view `anpm_air_quality` stores absolute paths; the API needs paths relative to the output folder.
   - [ ] P10b2 — Wave 2: the other small tabular files (9,890 requests, about 1 GB). P10b3 — Wave 3: ANPM XML (16,606 requests).
   - [ ] P10x — Deferred (owner, 2026-12-07): 594 tabular files over 10 MB, about 61 GB (ONRC, SEAP, MJ, MS, MFP, education). Streaming parse; agree on an owner with `institutii-publice` for ONRC, MF and SEAP.
-  - [ ] P10d — API and MCP on the Mac; then a deploy decision (Hetzner is small).
+  - [~] **P10d — API and MCP on the Mac.** Brief: `docs/briefs/P10d-api.md`. First round on the parsed spike output; then a deploy decision (Hetzner is small).
   - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.
 - [ ] **P9a — Filtered fetch.** `fetch-datasets.py` accepts `--q` and `--fq` (passed to `package_search`), so that the user can fetch one search or one organization.
 - [~] **P9b — Download resource files.** `tools/download-resources.py` (a first version takes a saved `package_search` JSON; the size preview and `HEAD` fallback are not done). A script reads `datasets.jsonl` and saves each resource file into one folder per dataset. It prints the total known size first (from the `size` field; HEAD request when `size` is missing). First use case: data.gov.ro, `q=seap e-licitatie achizitii publice`, organization `agentia-pentru-agenda-digitala-a-romaniei`.
