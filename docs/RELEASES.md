@@ -1,5 +1,6 @@
 # Releases
 
+- v0.31.0 — 2026-12-07 — P12a2: parser v4 (number format for each file, header penalty), tier-A rules (81% `yes`, 97% usable on a fresh hold-out), stable series keys, duplicate and repeated-content marks, one Parquet for each large series (408-file series 6.8 s to 0.38 s).
 - v0.30.0 — 2026-12-07 — P12a: table kinds and tiers, translations, series across datasets with header drift (552 series on v3), `/v1/series` routes, `_totals` parameter, explorer series page and tier filter. Tier-A precision 74% on the hold-out (target 90%; P12a2).
 - v0.29.0 — 2026-12-07 — P10c3 parser v3: `_total` column on every table (3,736 totals rows), vertical merged cells filled, code-row headers fixed (164 to 0), wide sparse columns to notes (max columns 16,373 to 285; Parquet 760 to 450 MB).
 - v0.28.0 — 2026-12-07 — P12 design: MCP server for data.gov.ro (usable-table kinds and tiers, series, totals rows, tools on the ins.gov2.ro pattern); briefs P10c3 and P12a.

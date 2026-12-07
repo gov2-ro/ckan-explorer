@@ -31,10 +31,12 @@ MCP_CALLS_PER_MINUTE = 120
 MCP_PARALLEL = 2
 OPS = {'gt': '>', 'lt': '<'}
 VIEW_RE = re.compile(r't_[0-9a-f_]+_s\d+_t\d+')
-SERIES_RE = re.compile(r'(?<![A-Za-z0-9_])s_(\d+)(?![A-Za-z0-9_])', re.I)
+SERIES_RE = re.compile(r'(?<![A-Za-z0-9_])s_([0-9a-f]{10})(?![A-Za-z0-9_])', re.I)
+SERIES_KEY = re.compile(r'[0-9a-f]{10}')
 TIERS = ('A', 'B', 'C')
 KINDS = ('data', 'lookup', 'text', 'layout', 'fragment')
 META_COLS = ('period', 'period_source', 'table_id')
+SERIES_EXAMPLE = '0000000000'    # a series key (10 hex characters, from /v1/series); the real key depends on the parsed output
 
 # ---------------------------------------------------------------- docs (/docs page)
 # The examples come from the wave-1 output (datasets active since 2025, parsed 2026-12-07).
@@ -84,7 +86,8 @@ A *series* joins them, one file for each period; a renamed or added column is to
 - {link('/v1/series?q=somaj')}: series about unemployment. Then `/v1/series/<id>` (files, periods, columns) and `/v1/series/<id>/rows?period__gt=2024-02&_sort=period`.
 - Each table has a `kind` (`data`, `lookup` for code lists, `text`, `layout`, `fragment`) and a `tier`: A (good), B (check the file), C (catalog only).
   Filter with `/v1/tables?tier=A,B&kind=data`.
-- The SQL view of a series is `s_<id>`. It exists after the first call that uses the series (the first call takes longer).
+- The id of a series is a key of 10 hex characters. It stays the same when a new period file joins the series.
+- The SQL view of a series is `s_<key>`. It exists after the first call that uses the series (the first call takes longer, except for a series with 30 or more files: enrich writes it to one Parquet file).
 
 **6. Use it from an AI assistant.** The MCP endpoint `/mcp` (streamable HTTP) has four tools:
 `search_tables`, `describe_table`, `query_rows` and `run_sql`.
@@ -196,11 +199,13 @@ class Api:
             return
         self.main.execute("attach ':memory:' as en")
         for ddl in ('create table en.table_class(table_id varchar, kind varchar, tier varchar, reasons varchar[], translation_of varchar, language varchar)',
-                    'create table en.series(series_id integer, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], '
+                    'create table en.series(series_id varchar, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], '
                     'members integer, first_period varchar, last_period varchar, view varchar, weak_members integer, dup_periods integer, '
-                    'cols_added integer, cols_removed integer, cols_renamed integer, drift_examples varchar[])',
-                    'create table en.series_members(series_id integer, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean)',
-                    'create table en.series_columns(series_id integer, canonical varchar, table_id varchar, source_name varchar, score double)'):
+                    'cols_added integer, cols_removed integer, cols_renamed integer, drift_examples varchar[], '
+                    'dup_content integer, repeated integer, materialized boolean)',
+                    'create table en.series_members(series_id varchar, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean, '
+                    'duplicate_of varchar, content_hash varchar)',
+                    'create table en.series_columns(series_id varchar, canonical varchar, table_id varchar, source_name varchar, score double)'):
             self.main.execute(ddl)
 
     def _make_views(self):
@@ -218,7 +223,8 @@ class Api:
         c = self.sql
         c.execute("set memory_limit='1GB'")
         c.execute('set threads=2')
-        c.execute("set allowed_directories=['%s']" % os.path.realpath(self.tables_dir).replace("'", "''"))
+        allowed = [os.path.realpath(self.tables_dir), os.path.join(os.path.realpath(self.parsed), 'series')]     # series/: the materialized series (P12a2)
+        c.execute("set allowed_directories=[%s]" % ', '.join("'%s'" % a.replace("'", "''") for a in allowed))
         c.execute('set enable_external_access=false')
         c.execute('set lock_configuration=true')
         # Prove that the views still read after the lock; one view is enough.
@@ -512,7 +518,7 @@ class Api:
 
     # ---------------------------------------------------------------- series
     def series_row(self, sid):
-        r = self.cat('select * from en.series where series_id=?', [sid])
+        r = self.cat('select * from en.series where series_id=?', [sid]) if SERIES_KEY.fullmatch(sid or '') else None
         if not r:
             raise ApiError(404, 'unknown series %s' % sid)
         return r[0]
@@ -521,7 +527,8 @@ class Api:
     def series_item(r):
         return {'series_id': r['series_id'], 'title': r['title'], 'organization': r['org_title'], 'organization_name': r['organization'],
                 'members': r['members'], 'first_period': r['first_period'], 'last_period': r['last_period'], 'columns': len(r['column_names']),
-                'view': r['view'], 'weak_period_members': r['weak_members'], 'duplicate_period_members': r['dup_periods']}
+                'view': r['view'], 'weak_period_members': r['weak_members'], 'duplicate_period_members': r['dup_periods'],
+                'duplicate_content_members': r['dup_content'], 'repeated_content_members': r['repeated']}
 
     def series_list(self, q=None, org=None, limit=50, offset=0):
         self.page(limit, offset)
@@ -538,7 +545,7 @@ class Api:
         return {'total': total, 'limit': limit, 'offset': offset, 'items': [self.series_item(r) for r in rows]}
 
     def series_members(self, sid):
-        return self.cat('select m.table_id, m.period, m.period_source, m.issues, t.data_rows as rows, t.confidence, t.sheet_name, '
+        return self.cat('select m.table_id, m.period, m.period_source, m.issues, m.duplicate_of, t.data_rows as rows, t.confidence, t.sheet_name, '
                         'x.name as resource_name, d.title as dataset, d.name as dataset_name '
                         'from en.series_members m join cat.tables t on t.table_id=m.table_id join cat.resources r on r.resource_id=t.resource_id '
                         'left join dres x on x.id=t.resource_id left join ds d on d.id=r.package_id '
@@ -581,20 +588,33 @@ class Api:
         """Creates the view s_<id> on first use (under a lock). Returns (view name, [(column, type)]) of the view.
         Each member is one SELECT over its Parquet file: its columns get the canonical names (a column that the member lacks is NULL;
         a column whose type differs between members gets the widest type, else text); the SELECTs are joined by UNION ALL BY NAME."""
-        name = 's_%d' % sid
+        name = 's_%s' % sid
         if sid in self.series_cols:
             return name, self.series_cols[sid]
         with self.view_lock:
             if sid in self.series_cols:
                 return name, self.series_cols[sid]
             s = self.series_row(sid)
+            mat = os.path.join(self.parsed, 'series', name + '.parquet')
+            if s['materialized'] and os.path.isfile(mat):      # enrich-catalog.py wrote the whole series to one file (30 or more members)
+                cur = self.sql.cursor()
+                try:
+                    cur.execute("create or replace view %s as select * from read_parquet('%s')" % (name, mat.replace("'", "''")))
+                    cols = [(r[0], r[1]) for r in cur.execute('describe %s' % name).fetchall()]
+                except duckdb.Error as e:
+                    raise ApiError(500, 'cannot read the series file: %s' % str(e).split('\n')[0])
+                finally:
+                    cur.close()
+                self.total_cache[name] = any(c[0] == '_total' for c in cols)
+                self.series_cols[sid] = cols
+                return name, cols
             mem = self.cat('select m.table_id, m.period, m.period_source, m.has_total, t.parquet_path from en.series_members m join cat.tables t on t.table_id=m.table_id '
-                           'where m.series_id=? order by m.period nulls last, m.table_id', [sid])
+                           'where m.series_id=? and m.duplicate_of is null order by m.period nulls last, m.table_id', [sid])
             src = {}
             for c in self.cat('select canonical, table_id, source_name from en.series_columns where series_id=?', [sid]):
                 src.setdefault(c['table_id'], {})[c['canonical']] = c['source_name']
             types = {}
-            for c in self.cat('select table_id, name, type from cat.columns where table_id in (select table_id from en.series_members where series_id=?)', [sid]):
+            for c in self.cat('select table_id, name, type from cat.columns where table_id in (select table_id from en.series_members where series_id=? and duplicate_of is null)', [sid]):
                 types[(c['table_id'], c['name'])] = c['type']
             canon = []
             for c in self.cat('select distinct canonical from en.series_columns where series_id=?', [sid]):
@@ -668,7 +688,7 @@ class Api:
             raise ApiError(400, 'send exactly one statement')
         if stmts[0].type != duckdb.StatementType.SELECT:
             raise ApiError(400, 'only SELECT or WITH ... SELECT is allowed')
-        sids = sorted({int(x) for x in SERIES_RE.findall(sql)})
+        sids = sorted({x.lower() for x in SERIES_RE.findall(sql)})
         for sid in sids:                   # the view of a series exists after its first use
             if self.cat('select 1 as x from en.series where series_id=?', [sid]):
                 self.series_view(sid)
@@ -899,7 +919,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
 
 
     SID = Path(description='Series id, from the series search. A series is one table over many files: one file for each month, quarter or year.',
-               openapi_examples=ex(first=('First series', 1)))
+               openapi_examples=ex(first=('ANOFM, Șomajul înregistrat', SERIES_EXAMPLE)))
 
     @app.get('/v1/series', tags=['1. Find'], summary='Search series: the same table published again for each period')
     def series_list(q: str = Query(None, description='Words in the series title or in a column name.',
@@ -911,21 +931,22 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
         return api.series_list(q or None, org or None, limit, offset)
 
     @app.get('/v1/series/{sid}', tags=['2. Describe'], summary='One series: members with periods, columns, SQL view name')
-    def series(sid: int = SID):
+    def series(sid: str = SID):
         """`members_list` has one row for each file, with its period and where the period came from (`period_source`:
         `resource_name`, `dataset_title`, `sheet_name`, `file_name` or `created`; `created` is a weak guess). The issue `duplicate_period`
-        marks two members with the same period. The view `s_<id>` has the columns `period`, `period_source`, `table_id` and the data columns.
-        A column that two members type differently has the widest type, else text. Example: `/v1/series/1`."""
+        marks two members with the same period. `duplicate_of` names the older member with the same period and the same rows: the series leaves it out.
+        The issue `repeated_content` marks a member with the same rows as an older period. The view `s_<id>` has the columns `period`, `period_source`, `table_id` and the data columns.
+        A column that two members type differently has the widest type, else text. Example: `/v1/series/<id>`, with the id from `/v1/series`."""
         return api.series(sid)
 
     @app.get('/v1/series/{sid}/columns/{name}/values', tags=['2. Describe'], summary='Values of one column over the whole series')
-    def series_values(sid: int = SID, name: str = Path(description='Column name, from the series description.', openapi_examples=ex(period=('Period', 'period'))),
+    def series_values(sid: str = SID, name: str = Path(description='Column name, from the series description.', openapi_examples=ex(period=('Period', 'period'))),
                       q: str = Query(None, description='Keep the values that contain these letters.'),
                       limit: int = Query(50, description='Values to return, 200 or less.')):
         return api.series_values(sid, name, q or None, limit)
 
     @app.get('/v1/series/{sid}/rows', tags=['3. Data'], summary='Rows of a series, with filters, sort and paging')
-    def series_rows(request: Request, sid: int = SID,
+    def series_rows(request: Request, sid: str = SID,
                     sort: str = Query(None, alias='_sort', description='A column name; a leading "-" sorts high to low.',
                                       openapi_examples=ex(none=('Source order', ''), period=('Latest period first', '-period'))),
                     limit: int = Query(100, alias='_limit', description='Rows per page, 1000 or less.'),
@@ -936,7 +957,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
                     columns: str = Query(None, alias='_columns', description='Comma-separated column names to return. Default: all columns.')):
         """The same filters as the rows of one table: `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`.
         The column `period` takes a range: `period__gt=2024-02&period__lt=2024-07` (both bounds are exclusive; periods are text like
-        `2024-03`, `2024-Q2`, `2024-S1` or `2024`). Example: `/v1/series/1/rows?period__gt=2024-02&_sort=period`."""
+        `2024-03`, `2024-Q2`, `2024-S1` or `2024`). Example: `/v1/series/<id>/rows?period__gt=2024-02&_sort=period`."""
         sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
         out = api.series_rows(sid, pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None, totals)

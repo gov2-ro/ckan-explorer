@@ -93,6 +93,14 @@ export function periodSourceText(src) {
   return Object.prototype.hasOwnProperty.call(PERIOD_SOURCE_TEXT, src) ? PERIOD_SOURCE_TEXT[src] : String(src || '');
 }
 
+// Problems of one series member, for the file list: a duplicate, a repeated period, repeated content.
+const MEMBER_ISSUE_TEXT = { duplicate_period: 'perioadă repetată', repeated_content: 'conținut repetat', no_period: 'fără perioadă' };
+export function memberIssueText(m) {
+  const out = m.duplicate_of ? ['duplicat'] : [];
+  for (const i of m.issues || []) out.push(Object.prototype.hasOwnProperty.call(MEMBER_ISSUE_TEXT, i) ? MEMBER_ISSUE_TEXT[i] : i);
+  return out.join(', ');
+}
+
 // "Seria: 12 fișiere, 2024-01 – 2024-12"
 export function seriesLine(s) {
   const range = !s.first_period ? '' : s.first_period === s.last_period ? s.first_period : `${s.first_period} – ${s.last_period}`;

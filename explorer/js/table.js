@@ -1,7 +1,7 @@
 import { el, clear, getJson, showError, navLink, debounce, copyText } from './dom.js';
 import {
-  PAGE_SIZE, MAX_COLS, columnsParam, fmtInt, parseTableQuery, buildTableQuery, rowsUrl, columnKind, fmtCell, safeHttps,
-  confidenceInfo, issueText, citation, tierInfo, kindText, seriesLine, periodSourceText,
+  PAGE_SIZE, MAX_COLS, columnsParam, fmtInt, plural, parseTableQuery, buildTableQuery, rowsUrl, columnKind, fmtCell, safeHttps,
+  confidenceInfo, issueText, citation, tierInfo, kindText, seriesLine, periodSourceText, memberIssueText,
 } from './state.js';
 import { addRecent } from './recent.js';
 import { cellNode } from './grid.js';
@@ -89,6 +89,10 @@ function renderSeriesHead() {
   if (meta.duplicate_period_members) kids.push(el('div', { class: 'g2-notice', role: 'region', 'aria-labelledby': 'warn-h' },
     el('h2', { id: 'warn-h', text: 'Perioade care se repetă' }),
     el('p', { text: `${fmtInt(meta.duplicate_period_members)} fișiere au aceeași perioadă ca alt fișier. Verifică lista de fișiere.` })));
+  if (meta.repeated_content_members) kids.push(el('div', { class: 'g2-notice', role: 'region', 'aria-labelledby': 'rep-h' },
+    el('h2', { id: 'rep-h', text: 'Conținut repetat' }),
+    el('p', { text: `${plural(meta.repeated_content_members, 'fișier are', 'fișiere au')} exact aceleași rânduri ca un fișier dintr-o perioadă mai veche. Verifică dacă sursa a publicat din nou aceleași date.` })));
+  if (meta.duplicate_content_members) kids.push(el('p', { class: 'g2-text-meta', text: `${plural(meta.duplicate_content_members, 'fișier este duplicat', 'fișiere sunt duplicate')} (aceeași perioadă, aceleași rânduri). Seria le omite.` }));
   if (meta.weak_period_members) kids.push(el('p', { class: 'g2-text-meta', text: `${fmtInt(meta.weak_period_members)} fișiere au perioada luată din data încărcării (nesigur).` }));
   if (meta.columns_added || meta.columns_removed || meta.columns_renamed) {
     kids.push(el('details', { class: 'notes-box' }, el('summary', { text: `Antetul s-a schimbat: ${meta.columns_added} coloane adăugate, ${meta.columns_removed} scoase, ${meta.columns_renamed} redenumite` }),
@@ -148,7 +152,7 @@ function membersPanel() {
         el('td', { text: m.dataset || '' }),
         el('td', null, el('a', { href: `/table.html?id=${m.table_id}`, text: m.resource_name || m.table_id })),
         el('td', { text: m.sheet_name || '' }), el('td', { class: 'g2-cell-num', text: fmtInt(m.rows) }),
-        el('td', { text: (m.issues || []).map((i) => (i === 'duplicate_period' ? 'perioadă repetată' : i === 'no_period' ? 'fără perioadă' : i)).join(', ') }))))));
+        el('td', { text: memberIssueText(m) }))))));
 }
 
 function columnsPanel() {
@@ -379,10 +383,10 @@ function pager(total) {
 
 // ---------------------------------------------------------------- start
 async function loadSeries() {
-  if (!/^\d+$/.test(st.id)) { showError($('head'), 'Adresa seriei nu este validă.'); return; }
+  if (!/^[0-9a-f]{10}$/.test(st.id)) { showError($('head'), 'Adresa seriei nu este validă.'); return; }
   try {
     meta = await getJson(`/v1/series/${st.id}`);
-    meta.rows = (meta.members_list || []).reduce((n, m) => n + (m.rows || 0), 0);
+    meta.rows = (meta.members_list || []).filter((m) => !m.duplicate_of).reduce((n, m) => n + (m.rows || 0), 0);
     meta.columns = meta.column_list.filter((c) => !c.system).length;
     setColumns(meta.column_list);
   } catch (e) { showError($('head'), e); return; }

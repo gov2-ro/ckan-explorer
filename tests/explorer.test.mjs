@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   parseTableQuery, buildTableQuery, filtersToParams, rowsUrl, issueText, ISSUE_TEXT, statusText, fmtCell, safeHttps,
   parseSearchQuery, buildSearchQuery, fmtInt, plural, columnsParam, columnKind, MAX_COLS, LONG_CELL,
-  tierParam, tierInfo, kindText, seriesLine, periodSourceText,
+  tierParam, tierInfo, kindText, seriesLine, periodSourceText, memberIssueText,
 } from '../explorer/js/state.js';
 
 const RID = '280d52b6-4c5e-489d-9b48-3dd8961f56e0';
@@ -109,6 +109,8 @@ test('tiers, kinds and series text', () => {
   assert.equal(tierInfo(null), null);
   assert.equal(kindText('lookup'), 'listă de coduri');
   assert.equal(kindText('constructor'), '');                            // no prototype lookup
+  assert.equal(memberIssueText({ duplicate_of: 'a/0/0', issues: ['repeated_content'] }), 'duplicat, conținut repetat');
+  assert.equal(memberIssueText({ duplicate_of: null, issues: ['duplicate_period', 'x'] }), 'perioadă repetată, x');
   assert.equal(seriesLine({ members: 12, first_period: '2024-01', last_period: '2024-12' }), 'Seria: 12 fișiere, 2024-01 – 2024-12');
   assert.equal(seriesLine({ members: 1, first_period: '2024', last_period: '2024' }), 'Seria: 1 fișier, 2024');
   assert.equal(seriesLine({ members: 2, first_period: null, last_period: null }), 'Seria: 2 fișiere');

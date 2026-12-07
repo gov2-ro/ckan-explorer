@@ -239,7 +239,10 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/v1/tables/%s/9/9/columns/firma/values' % RID).status_code, 404)
 
 
-def make_enrich(parsed):
+SK = 'a1b2c3d4e5'
+
+
+def make_enrich(parsed, mode=None):
     """Two members of one series: the second one types `cui` as text, renames `firma` to `denumire` and has the extra column `nota`."""
     d = os.path.dirname(parsed)
     RID3, RID4 = '33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444'
@@ -262,18 +265,25 @@ def make_enrich(parsed):
                                  'resources': [{'id': rid, 'name': 'f.xls', 'url': 'https://data.gov.ro/dataset/%s/resource/%s/download/f.xls' % (pid, rid), 'format': 'XLS'}]}) + '\n')
     en = duckdb.connect(os.path.join(parsed, 'enrich.duckdb'))
     en.execute('create table table_class(table_id varchar, kind varchar, tier varchar, reasons varchar[], translation_of varchar, language varchar)')
-    en.execute('create table series(series_id integer, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], members integer, '
+    en.execute('create table series(series_id varchar, organization varchar, org_title varchar, title varchar, signature varchar, column_names varchar[], members integer, '
                'first_period varchar, last_period varchar, view varchar, weak_members integer, dup_periods integer, cols_added integer, cols_removed integer, '
-               'cols_renamed integer, drift_examples varchar[])')
-    en.execute('create table series_members(series_id integer, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean)')
-    en.execute('create table series_columns(series_id integer, canonical varchar, table_id varchar, source_name varchar, score double)')
+               'cols_renamed integer, drift_examples varchar[], dup_content integer, repeated integer, materialized boolean)')
+    en.execute('create table series_members(series_id varchar, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean, duplicate_of varchar, content_hash varchar)')
+    en.execute('create table series_columns(series_id varchar, canonical varchar, table_id varchar, source_name varchar, score double)')
     for tid, tier in ((TID, 'A'), (RID2 + '/0/0', 'B'), (RID3 + '/0/0', 'A'), (RID4 + '/0/0', 'A')):
         en.execute('insert into table_class values (?,?,?,?,?,?)', [tid, 'data', tier, ['x'], None, 'ro'])
-    en.execute("insert into series values (1,'org-s','ORG-S','Plati','denumire | cui | valoare | nota',['denumire','cui','valoare','nota'],2,'2024-01','2024-02','s_1',0,0,1,0,1,['added: nota'])")
-    en.execute("insert into series_members values (1,?,'2024-01','resource_name',[],true), (1,?,'2024-02','resource_name',[],false)", [RID3 + '/0/0', RID4 + '/0/0'])
-    for c, a, b in (('denumire', 'firma', 'denumire'), ('cui', 'cui', 'cui'), ('valoare', 'valoare', 'valoare'), ('nota', None, 'nota')):
-        en.execute('insert into series_columns values (1,?,?,?,1.0)', [c, RID3 + '/0/0', a])
-        en.execute('insert into series_columns values (1,?,?,?,1.0)', [c, RID4 + '/0/0', b])
+    for key, dup, mat in ((SK, RID3 + '/0/0' if mode == 'dup' else None, mode == 'mat'),):
+        en.execute("insert into series values (?,'org-s','ORG-S','Plati ' || ?,'denumire | cui | valoare | nota',['denumire','cui','valoare','nota'],2,'2024-01','2024-02','s_' || ?,0,0,1,0,1,['added: nota'],?,0,?)",
+                   [key, key, key, 1 if dup else 0, mat])
+        en.execute("insert into series_members values (?,?,'2024-01','resource_name',[],true,NULL,'h1'), (?,?,'2024-02','resource_name',[],false,?,'h2')",
+                   [key, RID3 + '/0/0', key, RID4 + '/0/0', dup])
+        for c, a, b in (('denumire', 'firma', 'denumire'), ('cui', 'cui', 'cui'), ('valoare', 'valoare', 'valoare'), ('nota', None, 'nota')):
+            en.execute('insert into series_columns values (?,?,?,?,1.0)', [key, c, RID3 + '/0/0', a])
+            en.execute('insert into series_columns values (?,?,?,?,1.0)', [key, c, RID4 + '/0/0', b])
+    if mode == 'mat':     # the materialized series: one file, with one row that no member has
+      os.makedirs(os.path.join(parsed, 'series'))
+      en.execute("copy (select * from (values ('2024-01', 'resource_name', 'x/0/0', 'Mat', 1, 1.0, 'n', false)) v(period, period_source, table_id, denumire, cui, valoare, nota, _total)) to '%s' (format parquet)"
+                 % os.path.join(parsed, 'series', 's_%s.parquet' % SK))
     en.close()
 
 
@@ -295,7 +305,7 @@ class SeriesApiTests(unittest.TestCase):
 
     def test_tables_have_kind_tier_and_series(self):
         t = self.client.get('/v1/tables/33333333-3333-3333-3333-333333333333/0/0').json()
-        self.assertEqual((t['kind'], t['tier'], t['series_id']), ('data', 'A', 1))
+        self.assertEqual((t['kind'], t['tier'], t['series_id']), ('data', 'A', SK))
         self.assertEqual(t['series']['members'], 2)
         self.assertEqual(self.client.get('/v1/tables?tier=B').json()['total'], 1)
         self.assertEqual(self.client.get('/v1/tables?tier=A,B&kind=data').json()['total'], 4)
@@ -320,37 +330,78 @@ class SeriesApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/v1/tables/%s/rows?_totals=only' % TID).json()['total'], 0)
         self.assertNotIn('_total', self.client.get('/v1/tables/%s/rows' % TID).json()['columns'])
         # the series view carries `_total`: false for a member that lacks it
-        sr = self.client.get('/v1/series/1/rows?_sort=period,denumire').json()
+        sr = self.client.get('/v1/series/' + SK + '/rows?_sort=period,denumire').json()
         self.assertEqual(sr['columns'][-1], '_total')
         self.assertEqual([x[-1] for x in sr['rows']], [False, True, False, False])
-        self.assertEqual(self.client.get('/v1/series/1/rows?_totals=exclude').json()['total'], 3)
-        self.assertEqual(self.client.get('/v1/series/1').json()['columns'], 4)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/rows?_totals=exclude').json()['total'], 3)
+        self.assertEqual(self.client.get('/v1/series/' + SK).json()['columns'], 4)
 
     def test_series_view_casts_conflicting_types(self):
-        d = self.client.get('/v1/series/1').json()
+        d = self.client.get('/v1/series/' + SK).json()
         types = {c['name']: c['type'] for c in d['column_list']}
         self.assertEqual(types['cui'], 'VARCHAR')            # BIGINT in one member, text in the other
         self.assertEqual(types['valoare'], 'DOUBLE')
         self.assertEqual([c['name'] for c in d['column_list']][:4], ['period', 'period_source', 'table_id', 'denumire'])
         self.assertEqual([m['period'] for m in d['members_list']], ['2024-01', '2024-02'])
-        r = self.client.post('/v1/sql', json={'sql': 'select denumire, cui, nota from s_1 order by period, denumire'}).json()
+        r = self.client.post('/v1/sql', json={'sql': 'select denumire, cui, nota from s_' + SK + ' order by period, denumire'}).json()
         self.assertEqual(r['rows'], [['Alfa', '100', None], ['Beta', '200', None], ['Delta', '400', 'y'], ['Gama', '300', 'x']])   # the renamed column is one column; a missing one is NULL
-        self.assertEqual(r['source'][-1]['series_id'], 1)
+        self.assertEqual(r['source'][-1]['series_id'], SK)
 
     def test_api_series_rows_period_filter(self):
-        r = self.client.get('/v1/series/1/rows?period__gt=2024-01&_sort=denumire').json()
+        r = self.client.get('/v1/series/' + SK + '/rows?period__gt=2024-01&_sort=denumire').json()
         self.assertEqual(r['total'], 2)
         self.assertEqual([x[r['columns'].index('denumire')] for x in r['rows']], ['Delta', 'Gama'])
-        self.assertEqual(self.client.get('/v1/series/1/rows?period__lt=2024-02').json()['total'], 2)
-        self.assertEqual(self.client.get('/v1/series/1/rows?period=2024-02&cui=300').json()['total'], 1)
-        self.assertEqual(self.client.get('/v1/series/1/rows?period__gt=2024-01&period__lt=2024-02').json()['total'], 0)
-        self.assertEqual(self.client.get('/v1/series/1/rows?nope=1').status_code, 400)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/rows?period__lt=2024-02').json()['total'], 2)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/rows?period=2024-02&cui=300').json()['total'], 1)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/rows?period__gt=2024-01&period__lt=2024-02').json()['total'], 0)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/rows?nope=1').status_code, 400)
+        self.assertEqual(self.client.get('/v1/series/ffffffffff/rows').status_code, 404)
         self.assertEqual(self.client.get('/v1/series/9/rows').status_code, 404)
-        csvr = self.client.get('/v1/series/1/rows?_format=csv&_sort=denumire&_columns=denumire,period')
+        csvr = self.client.get('/v1/series/' + SK + '/rows?_format=csv&_sort=denumire&_columns=denumire,period')
         self.assertEqual(csvr.text.splitlines()[:2], ['denumire,period', 'Alfa,2024-01'])
-        self.assertEqual(self.client.get('/v1/series/1/columns/period/values').json()['distinct'], 2)
+        self.assertEqual(self.client.get('/v1/series/' + SK + '/columns/period/values').json()['distinct'], 2)
         found = self.client.get('/v1/series?q=plati').json()
-        self.assertEqual((found['total'], found['items'][0]['view']), (1, 's_1'))
+        self.assertEqual((found['total'], found['items'][0]['view']), (1, 's_' + SK))
+
+
+class _Small(unittest.TestCase):
+    MODE = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        parsed, cat = make_fixture(cls.tmp.name)
+        make_enrich(parsed, cls.MODE)
+        cls.mod = load_api()
+        cls.client = TestClient(cls.mod.create_app(parsed, cat, allowed_hosts=['testserver']))
+        cls.client.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.client.__exit__(None, None, None)
+        cls.tmp.cleanup()
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class SeriesDuplicateTests(_Small):
+    MODE = 'dup'
+
+    def test_view_leaves_out_a_duplicate_member(self):
+        r = self.client.get('/v1/series/' + SK + '/rows?_sort=denumire').json()
+        self.assertEqual(r['total'], 2)                      # the second member is a duplicate of the first
+        d = self.client.get('/v1/series/' + SK).json()
+        self.assertEqual(d['duplicate_content_members'], 1)
+        self.assertEqual([m['duplicate_of'] for m in d['members_list']], [None, '33333333-3333-3333-3333-333333333333/0/0'])
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class SeriesMaterializedTests(_Small):
+    MODE = 'mat'
+
+    def test_view_reads_the_materialized_file(self):
+        r = self.client.get('/v1/series/' + SK + '/rows').json()
+        self.assertEqual((r['total'], r['rows'][0][r['columns'].index('denumire')]), (1, 'Mat'))      # the file, not the members
+        self.assertEqual(self.client.post('/v1/sql', json={'sql': 'select count(*) from s_' + SK}).json()['rows'], [[1]])
 
 
 if __name__ == '__main__':

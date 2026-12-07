@@ -134,7 +134,9 @@ class EnrichTests(unittest.TestCase):
         _, en = self.fx.run()
         s = en.execute('select series_id, title, members, first_period, last_period, view from series').fetchall()
         self.assertEqual(len(s), 1)
-        self.assertEqual(s[0][2:], (4, '2024-01', '2024-04', 's_1'))
+        self.assertEqual(s[0][2:5], (4, '2024-01', '2024-04'))
+        self.assertRegex(s[0][0], r'^[0-9a-f]{10}$')
+        self.assertEqual(s[0][5], 's_' + s[0][0])
         self.assertEqual(s[0][1], 'Șomajul înregistrat')
         got = dict(en.execute('select table_id, period from series_members').fetchall())
         self.assertEqual(got[tids[2]], '2024-03')
@@ -150,9 +152,70 @@ class EnrichTests(unittest.TestCase):
         cols = [('Judet', 'judet', 'VARCHAR'), ('Total', 'total', 'BIGINT')]
         rows = [('A', 1), ('B', 2), ('C', 3)]
         self.fx.add(rid(7), 'p7', 'org', 'Plati martie 2024', 'plati martie 2024.xls', cols, rows)
-        self.fx.add(rid(8), 'p7', 'org', 'Plati martie 2024', 'plati martie 2024 v2.xls', cols, rows)
+        self.fx.add(rid(8), 'p7', 'org', 'Plati martie 2024', 'plati martie 2024 v2.xls', cols, [('A', 1), ('B', 2), ('C', 4)])
         _, en = self.fx.run()
         self.assertEqual(en.execute("select count(*) from series_members where list_contains(issues, 'duplicate_period')").fetchone()[0], 2)
+
+    def keys(self, en):
+        return {r[0]: r[1] for r in en.execute('select title, series_id from series').fetchall()}
+
+    def test_series_id_stable_across_runs(self):
+        self.month_series()
+        st1, en = self.fx.run()
+        k1 = self.keys(en)
+        en.close()
+        st2 = ec.run(self.fx.parsed, os.path.join(self.fx.parsed, '..', 'datasets.jsonl'))
+        en = duckdb.connect(os.path.join(self.fx.parsed, 'enrich.duckdb'), read_only=True)
+        self.assertEqual(self.keys(en), k1)
+        self.assertEqual(st1['cache_hits'], 0)
+        self.assertEqual(st2['cache_hits'], st2['tables'])         # the second run reads the cache
+
+    def test_series_id_stable_when_member_added(self):
+        self.month_series(months=(1, 2, 3))
+        _, en = self.fx.run()
+        k1 = self.keys(en)
+        en.close()
+        self.fx.con = duckdb.connect(os.path.join(self.fx.parsed, 'catalog.duckdb'))
+        cols = [('Judet', 'judet', 'VARCHAR'), ('Numar total someri', 'numar_total_someri', 'BIGINT'), ('Rata somajului', 'rata_somajului', 'DOUBLE')]
+        self.fx.add(rid(104), 'ds4', 'anofm', 'Șomajul înregistrat - aprilie 2024', 'Numărul șomerilor și rata - aprilie 2024', cols,
+                    [('ALBA', 400, 4.0), ('ARAD', 360, 3.0), ('ARGES', 320, 2.0), ('BACAU', 280, 1.0)], sheet='csv')
+        _, en = self.fx.run()
+        self.assertEqual(en.execute('select members from series').fetchall(), [(4,)])
+        self.assertEqual(self.keys(en), k1)
+
+    def test_series_duplicate_and_repeated_content(self):
+        cols = [('Judet', 'judet', 'VARCHAR'), ('Total', 'total', 'BIGINT')]
+        a = [('A', 1), ('B', 2), ('C', 3), ('D', 4)]
+        b = [('A', 5), ('B', 6), ('C', 7), ('D', 8)]
+        t1 = self.fx.add(rid(21), 'q1', 'org', 'Plati ianuarie 2024', 'plati ianuarie 2024.xls', cols, a)
+        t2 = self.fx.add(rid(22), 'q2', 'org', 'Plati februarie 2024', 'plati februarie 2024.xls', cols, a)       # other period, same rows
+        t3 = self.fx.add(rid(23), 'q3', 'org', 'Plati martie 2024', 'plati martie 2024.xls', cols, b, created='2026-01-01T00:00:00')
+        t4 = self.fx.add(rid(24), 'q4', 'org', 'Plati martie 2024', 'plati martie 2024 copie.xls', cols, b, created='2026-02-01T00:00:00')  # same period, same rows
+        _, en = self.fx.run()
+        row = {r[0]: r[1:] for r in en.execute('select table_id, duplicate_of, issues from series_members').fetchall()}
+        self.assertEqual(row[t4][0], t3)                      # the newer member points to the older one
+        self.assertIsNone(row[t3][0])
+        self.assertEqual(row[t2][1], ['repeated_content'])    # the later period keeps its rows and gets the issue
+        self.assertEqual(row[t1][1], [])
+        self.assertNotIn('duplicate_period', row[t3][1] + row[t4][1])
+        self.assertEqual(en.execute('select dup_content, repeated from series').fetchone(), (1, 1))
+
+    def test_large_series_is_written_to_one_parquet_file(self):
+        old = ec.MAT_MIN
+        ec.MAT_MIN = 3
+        try:
+            self.month_series(months=(3, 1, 2))
+            _, en = self.fx.run()
+        finally:
+            ec.MAT_MIN = old
+        key = en.execute('select series_id from series').fetchone()[0]
+        path = os.path.join(self.fx.parsed, 'series', 's_%s.parquet' % key)
+        self.assertTrue(os.path.isfile(path))
+        got = duckdb.connect().execute("select period, count(*), min(numar_total_someri) from read_parquet('%s') group by 1 order by 1" % path).fetchall()
+        self.assertEqual(got, [('2024-01', 4, 70), ('2024-02', 4, 140), ('2024-03', 4, 210)])
+        first = duckdb.connect().execute("select period from read_parquet('%s') limit 1" % path).fetchone()[0]
+        self.assertEqual(first, '2024-01')
+        self.assertEqual(en.execute('select materialized from series').fetchone()[0], True)
 
     def test_period_from_quarter_words(self):
         for text, want in (('trimestrul II 2024', '2024-Q2'), ('T II 2024', '2024-Q2'), ('Plati TII 2026', '2026-Q2'), ('trim IV 2023', '2023-Q4'),
@@ -184,6 +247,49 @@ class EnrichTests(unittest.TestCase):
         self.assertEqual(en.execute('select count(*) from series_columns where source_name is null').fetchone()[0], 1)
         self.assertGreater(en.execute('select count(*) from series_columns where score < 1 and source_name is not null').fetchone()[0], 0)
         self.assertIn('renamed', ' '.join(en.execute('select drift_examples from series').fetchone()[0]))
+
+    def test_tier_a_rules_look_at_what_the_column_holds(self):
+        base = [('Judet', 'judet', 'VARCHAR'), ('Total', 'total', 'BIGINT')]
+        rows = [('A', 1), ('B', 2), ('C', 3), ('D', 4)]
+        ok = self.fx.add(rid(31), 'z1', 'o1', 'Plati', 'a.xls', base, rows, sheet='a')
+        # header taken from a data row: names such as c_91 and r_3168
+        bad = self.fx.add(rid(32), 'z2', 'o2', 'Registru', 'b.xls',
+                          [('91.', 'c_91', 'VARCHAR'), ('R 3168', 'r_3168', 'VARCHAR'), ('11.04.1996', 'c_11_04_1996', 'VARCHAR')],
+                          [('92.', 'R 2310', 'x'), ('93.', 'R 2994', 'y'), ('94.', 'H09150', 'z'), ('95.', 'N 04896', 'w')], sheet='b')
+        # a lost header cell that holds data, and a col_N that holds a row counter (harmless)
+        lost = self.fx.add(rid(33), 'z3', 'o3', 'Costuri', 'c.xls', [('', 'col_1', 'VARCHAR'), ('Cost', 'cost', 'DOUBLE')],
+                           [('Alba', 1.5), ('Arad', 2.5), ('Arges', 3.5), ('Bacau', 4.5)], sheet='c')
+        counter = self.fx.add(rid(34), 'z4', 'o4', 'Lista', 'd.xls', [('', 'col_1', 'BIGINT'), ('Judet', 'judet', 'VARCHAR'), ('Cost', 'cost', 'DOUBLE')],
+                              [(1, 'Alba', 1.5), (2, 'Arad', 2.5), (3, 'Arges', 3.5), (4, 'Bacau', 4.5)], sheet='d')
+        # damaged encoding, amounts stored as text, a leading column that is mostly blank
+        dmg = self.fx.add(rid(35), 'z5', 'o5', 'Populatie', 'e.xls', [('Judet', 'judet', 'VARCHAR'), ('Popula?ie', 'popula_ie', 'BIGINT')], rows, sheet='e')
+        amt = self.fx.add(rid(36), 'z6', 'o6', 'Plati', 'f.xls', [('Beneficiar', 'beneficiar', 'VARCHAR'), ('Suma', 'suma', 'VARCHAR')],
+                          [('A', '210519.75'), ('B', '-'), ('C', '1905000.47'), ('D', '353167.55')], sheet='f')
+        blank = self.fx.add(rid(37), 'z7', 'o7', 'Personal', 'g.xls',
+                            [('Clasificatie', 'clasificatie', 'VARCHAR'), ('Luna', 'luna', 'VARCHAR'), ('Ziua', 'ziua', 'VARCHAR'), ('Suma', 'suma', 'DOUBLE')],
+                            [('10.01', 'Ianuarie', '01', 5.0), (None, None, '10', 6.0), (None, None, '11', 7.0), (None, None, '12', 8.0), (None, None, '13', 9.0)], sheet='g')
+        code = self.fx.add(rid(38), 'z8', 'o8', 'Coduri', 'h.xls', [('Cod', 'cod', 'VARCHAR'), ('Denumire', 'denumire', 'VARCHAR'), ('An', 'an', 'BIGINT')],
+                           [('01', 'Alfa', 2020), ('02', 'Beta', 2021), ('10', 'Gama', 2022), ('20', 'Delta', 2023)], sheet='h')
+        _, en = self.fx.run()
+        tiers = {t: en.execute('select tier, reasons from table_class where table_id=?', [t]).fetchone() for t in (ok, bad, lost, counter, dmg, amt, blank, code)}
+        self.assertEqual(tiers[ok][0], 'A')
+        self.assertEqual(tiers[counter][0], 'A')                 # a counter in col_1 is harmless
+        self.assertEqual(tiers[code][0], 'A')                    # codes with a leading zero are not amounts
+        for t in (bad, lost, dmg, amt, blank):
+            self.assertEqual(tiers[t][0], 'B', tiers[t])
+        self.assertIn('data', ' '.join(tiers[bad][1]))
+        self.assertIn('no header', ' '.join(tiers[lost][1]))
+        self.assertIn('lost letter', ' '.join(tiers[dmg][1]))
+        self.assertIn('amounts as text', ' '.join(tiers[amt][1]))
+        self.assertIn('mostly blank', ' '.join(tiers[blank][1]))
+
+    def test_period_headers_make_a_layout_table(self):
+        cols = [('Indicator', 'indicator', 'VARCHAR')] + [('Trim. %s %d' % (q, y), 'trim_%s_%d' % (q.lower(), y), 'BIGINT')
+                                                       for y in (2012, 2013) for q in ('I', 'II', 'III')]
+        rows = [tuple(['Nr %d' % i] + [10 * i + j for j in range(6)]) for i in range(1, 6)]
+        t = self.fx.add(rid(39), 'z9', 'o9', 'Cereri', 'i.xls', cols, rows, sheet='i')
+        _, en = self.fx.run()
+        self.assertEqual(self.klass(en, t)[:2], ('layout', 'B'))
 
 
 if __name__ == '__main__':

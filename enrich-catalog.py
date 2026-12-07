@@ -11,11 +11,17 @@ No network requests. Rules: docs/specs/P12-mcp.md.
 enrich.duckdb:
   table_class(table_id, kind, tier, reasons, translation_of, language)
   series(series_id, organization, org_title, title, signature, column_names, members, first_period, last_period, view,
-         weak_members, dup_periods, cols_added, cols_removed, cols_renamed, drift_examples)
-  series_members(series_id, table_id, period, period_source, issues, has_total)   has_total: the Parquet file has the column `_total` (parser v3)
+         weak_members, dup_periods, cols_added, cols_removed, cols_renamed, drift_examples, dup_content, repeated, materialized)
+         series_id is a text key of 10 hex characters (P12a2): SHA-1 of the organization, the sheet key, the table index and the title words
+         that all members share. It stays the same when enrich runs again or a member joins. The view is `s_<key>`.
+  series_members(series_id, table_id, period, period_source, issues, has_total, duplicate_of, content_hash)   has_total: the Parquet file has the column `_total`
+         duplicate_of: table id of an older member with the same period and the same data rows; the series view leaves such a member out.
+         issue `repeated_content`: another period has the same data rows (the later member gets the issue).
   series_columns(series_id, canonical, table_id, source_name, score)   source_name is NULL when the member lacks the column
+A series with 30 or more members (duplicates left out) is also written to DIR/series/s_<key>.parquet, sorted by period.
+DIR/enrich-cache.json keeps the Parquet features and data hashes by (source sha256, parser version, table id); a second run reads it.
 """
-import argparse, collections, csv, difflib, json, logging, os, re, statistics, sys, time, unicodedata
+import argparse, collections, csv, difflib, hashlib, json, logging, os, re, shutil, statistics, sys, time, unicodedata
 
 import duckdb
 
@@ -28,6 +34,8 @@ MATCH_MIN = 0.85          # two column names match at this score or more
 JOIN_FRACTION = 0.6       # two tables join a series when this share of their columns match
 REVIEW_BELOW = 0.95       # a join under this score goes to review-series.csv
 TITLE_SIM = 0.5           # token overlap of two dataset titles, period words removed
+MAT_MIN = 30              # a series with this many members or more is written to one Parquet file
+FEATURE_VERSION = 3       # raise it when `analyse` changes: the cache entries of the old version are not used
 
 
 def strip_accents(s):
@@ -94,6 +102,10 @@ def is_counter(vals):
 
 THOUSANDS = re.compile(r'\s*\d{1,3}([.,]\d{3})+\s*$')
 DATE_COL = re.compile(r'^c_(19|20)\d\d(_\d\d)*$')
+DATA_NAME = re.compile(r'^[a-z]{1,2}(_\d+)+$')                    # c_91, r_3168: a header cell that is a data value (a header taken from a data row)
+DAMAGED = re.compile(r'[^\W\d_]\?[^\W\d_]|\ufffd')            # a `?` or U+FFFD inside a word: a lost letter
+MONEY = re.compile(r'\s*[-+]?\d{3,}[.,]\d+\s*$')                 # 210519.75: an amount; a code such as 1.1 does not match
+NULLISH_TEXT = {'-', '--', 'n/a', 'na', 'x', '..', '...', '\u2013', '\u2014'}
 
 
 def analyse(cols, rows, has_total=False):
@@ -131,6 +143,24 @@ def analyse(cols, rows, has_total=False):
     f['text_numbers'] = sum(1 for i, c in enumerate(cols) if c['type'] == 'VARCHAR' and len(per[i]['vals']) >= 3
                             and sum(1 for v in per[i]['vals'] if THOUSANDS.match(str(v))) >= 0.5 * len(per[i]['vals']))
     f['date_cols'] = sum(1 for c in cols if DATE_COL.match(c['name']))
+    # P12a2 features. A name alone is no reason: each rule looks at what the column holds.
+    f['period_cols'] = sum(1 for c in cols if c.get('source_text') and c['type'] in NUMERIC + ('VARCHAR',) and parse_period(c['source_text'][:80]))   # years, quarters or months as column headers
+    f['data_names'] = sum(1 for c in cols if DATA_NAME.match(c['name']) and not DATE_COL.match(c['name']))
+    f['damaged'] = sum(1 for c in cols if DAMAGED.search(c.get('source_text') or ''))
+    f['amount_text'] = 0                  # text columns that hold amounts (a stray dash or note made them text)
+    f['lost_header'] = 0                  # generic col_N columns that hold data (not a counter, not a single note)
+    f['blank_lead'] = 0                   # text columns among the first three that are mostly blank (a merged cell was not filled down)
+    for i, c in enumerate(cols):
+        p = per[i]
+        share = len(p['vals']) / n if n else 0
+        if c['type'] == 'VARCHAR' and len(p['vals']) >= 3:
+            ok = sum(1 for v in p['vals'] if MONEY.match(str(v)) or str(v).strip().lower() in NULLISH_TEXT)
+            if ok >= 0.8 * len(p['vals']) and any(MONEY.match(str(v)) for v in p['vals']):
+                f['amount_text'] += 1
+        if GENERIC_NAME.match(c['name']) and share >= 0.3 and not is_counter(p['vals']) and p['distinct'] > 1:
+            f['lost_header'] += 1
+        if i < 3 and c['type'] == 'VARCHAR' and 0 < len(p['vals']) and share < 0.4 and n >= 5 and len(cols) >= 4:
+            f['blank_lead'] += 1
     f['numeric_share'] = sum(1 for c in cols if c['type'] in NUMERIC) / max(1, len(cols))
     tot = 0
     for r in rows:
@@ -154,6 +184,8 @@ def classify_kind(t, f):
         return 'fragment', ['fragment: no header']
     if f['date_cols'] >= 5:
         return 'layout', ['layout: %d columns are dates' % f['date_cols']]
+    if f['period_cols'] >= 5:
+        return 'layout', ['layout: %d column headers are periods (years, quarters or months)' % f['period_cols']]
     if 'single_row' in iss or t['data_rows'] <= 2:
         return 'fragment', ['fragment: %d data rows' % t['data_rows']]
     if t['columns'] >= 200 and t['empty'] > 0.5:
@@ -183,6 +215,16 @@ def classify_tier(t, kind, f):
         return 'B', ['B: kind %s' % kind]
     if c < 0.7:
         return 'B', ['B: confidence %.2f is under 0.7' % c]
+    if f['data_names'] >= 2:
+        return 'B', ['B: %d header cells look like data values (header taken from a data row)' % f['data_names']]
+    if f['damaged']:
+        return 'B', ['B: %d header cells have a lost letter (? or U+FFFD in a word)' % f['damaged']]
+    if f['lost_header']:
+        return 'B', ['B: %d columns hold data but have no header (col_N)' % f['lost_header']]
+    if f['amount_text']:
+        return 'B', ['B: %d columns hold amounts as text' % f['amount_text']]
+    if f['blank_lead']:
+        return 'B', ['B: %d leading text columns are mostly blank (a merged cell was not filled)' % f['blank_lead']]
     if 'ambiguous_number' in iss:
         return 'B', ['B: ambiguous numbers (comma or point)']
     if f['text_numbers']:
@@ -413,7 +455,7 @@ def load_datasets(path):
 
 def load_tables(cat):
     q = ("select t.table_id, t.resource_id, t.sheet_index, t.sheet_name, t.table_index, t.data_rows, t.columns, t.confidence, "
-         "t.issues, t.parquet_path, r.package_id, r.organization, "
+         "t.issues, t.parquet_path, r.package_id, r.organization, r.sha256, r.parser_version, "
          "(select coalesce(avg(empty_share), 0) from columns c where c.table_id = t.table_id) as empty "
          "from tables t join resources r using (resource_id) order by t.table_id")
     cur = cat.execute(q)
@@ -585,6 +627,133 @@ def canonical_columns(members, colmap, toks):
     return out
 
 
+# ---------------------------------------------------------------- cache, data hashes, series keys, duplicates, materialized series
+def cache_key(t):
+    """The Parquet file of a table follows from the source file (sha256), the parser version and the table id."""
+    return '%s|%s|%s|%s|%s' % (t.get('sha256'), t.get('parser_version'), t['table_id'], t['data_rows'], t['columns'])
+
+
+def load_cache(parsed):
+    try:
+        with open(os.path.join(parsed, 'enrich-cache.json')) as fh:
+            c = json.load(fh)
+        if c.get('version') == FEATURE_VERSION:
+            return c['items']
+    except (OSError, ValueError, KeyError):
+        pass
+    return {}
+
+
+def save_cache(parsed, items):
+    path = os.path.join(parsed, 'enrich-cache.json')
+    with open(path + '.tmp', 'w') as fh:
+        json.dump({'version': FEATURE_VERSION, 'items': items}, fh)
+    os.replace(path + '.tmp', path)
+
+
+def content_hash(con, path, has_total):
+    """Hash of the data rows (values only, row order does not count; the `_total` mark is not part of the data). None for an empty table."""
+    sel = '* exclude (_total)' if has_total else '*'
+    try:
+        n, h = con.execute("select count(*), sum(hash(t)::hugeint) from (select %s from read_parquet('%s')) t" % (sel, path.replace("'", "''"))).fetchone()
+    except duckdb.Error as e:
+        log.warning('cannot hash %s: %s', path, str(e).split('\n')[0])
+        return None
+    return hashlib.sha1(('%d:%s' % (n, h)).encode()).hexdigest()[:16] if n else None
+
+
+def mark_duplicates(mem, rs):
+    """mem: members in period order, with 'hash'. Same period and same hash: the newer member (resource `created`) gets dup_of.
+    Then `duplicate_period` for the other members of one period, and `repeated_content` for a later period with the hash of an earlier one."""
+    for m in mem:
+        if not m['period']:
+            m['issues'].append('no_period')
+    groups = collections.defaultdict(list)
+    for m in mem:
+        if m['period'] and m['hash']:
+            groups[(m['period'], m['hash'])].append(m)
+    for g in groups.values():
+        if len(g) > 1:
+            g.sort(key=lambda m: (rs.get(m['t']['resource_id'], {}).get('created') or '', m['t']['table_id']))
+            for m in g[1:]:
+                m['dup_of'] = g[0]['t']['table_id']
+    live = [m for m in mem if not m['dup_of']]
+    seen = collections.Counter(m['period'] for m in live if m['period'])
+    for m in live:
+        if m['period'] and seen[m['period']] > 1:
+            m['issues'].append('duplicate_period')
+    first = {}
+    for m in live:
+        if m['period'] and m['hash'] and m['t']['data_rows'] >= 3:
+            first.setdefault(m['hash'], m['period'])
+            if m['period'] > first[m['hash']]:
+                m['issues'].append('repeated_content')
+
+
+def series_key(org, sheet, table_index, title_words, extra=''):
+    raw = '|'.join([org, sheet, str(table_index), ' '.join(sorted(title_words)), extra])
+    return hashlib.sha1(raw.encode()).hexdigest()[:10]
+
+
+def assign_keys(series, pk, colmap):
+    """The key uses what all members share: the organization, the sheet key, the table index and the title words of every member.
+    A new period file with the same title words leaves it unchanged. Two series with the same key take the column names of their
+    oldest member in the hash; a third one gets a counter."""
+    base = {}
+    for s in series:
+        ts = [m['t'] for m in s['mem']]
+        words = frozenset.intersection(*[title_tokens(pk.get(t['package_id'], {}).get('title', '')) for t in ts])
+        s['key0'] = (s['org'], sheet_key(ts[0]['sheet_name'] or ''), ts[0]['table_index'], words)
+        base.setdefault(s['key0'], []).append(s)
+    for k, group in base.items():
+        used = set()
+        for i, s in enumerate(sorted(group, key=lambda s: (s['mem'][0]['period'] or '', s['mem'][0]['t']['table_id']))):
+            extra = '' if len(group) == 1 else ' '.join(c['name'] for c in colmap[s['mem'][0]['t']['table_id']])
+            key = series_key(*k, extra)
+            while key in used:
+                extra += '+'
+                key = series_key(*k, extra)
+            used.add(key)
+            s['key'] = key
+
+
+def materialize(con, parsed, key, live, canon, colmap, has_total, series_dir):
+    """Writes the series (without duplicate members) to series/s_<key>.parquet, sorted by period. The columns follow the rules of the
+    API view (api.py series_view): canonical names, the widest type, NULL for a missing column."""
+    meta = ('period', 'period_source', 'table_id')
+    alias = lambda c: c + '_data' if c in meta else c
+    q = lambda n: '"%s"' % n.replace('"', '""')
+    lit = lambda v: "'%s'" % str(v).replace("'", "''")
+    types = {(t['table_id'], c['name']): c['type'] for t in (m['t'] for m in live) for c in colmap[t['table_id']]}
+    resolved = {}
+    in_live = {m['t']['table_id'] for m in live}
+    for cname, g in canon:
+        ts = {types[(tid, src[0])] for tid, src in g['src'].items() if tid in in_live and (tid, src[0]) in types}
+        resolved[cname] = ts.pop() if len(ts) == 1 else 'DOUBLE' if ts == {'BIGINT', 'DOUBLE'} else 'TIMESTAMP' if ts == {'DATE', 'TIMESTAMP'} else 'VARCHAR'
+    any_total = any(has_total[m['t']['table_id']] for m in live)
+    parts = []
+    for m in live:
+        tid = m['t']['table_id']
+        sel = ['%s as period' % (lit(m['period']) if m['period'] else 'cast(null as varchar)'), '%s as period_source' % lit(m['source'] or ''),
+               '%s as table_id' % lit(tid)]
+        for cname, g in canon:
+            src = g['src'].get(tid)
+            if src is None:
+                sel.append('cast(null as %s) as %s' % (resolved[cname], q(alias(cname))))
+            elif types[(tid, src[0])] == resolved[cname]:
+                sel.append('%s as %s' % (q(src[0]), q(alias(cname))))
+            else:
+                sel.append('cast(%s as %s) as %s' % (q(src[0]), resolved[cname], q(alias(cname))))
+        if any_total:
+            sel.append('"_total"' if has_total[tid] else 'false as "_total"')
+        sel.append('file_row_number as _rn')
+        parts.append("select %s from read_parquet('%s', file_row_number=true)" % (', '.join(sel), os.path.join(parsed, m['t']['parquet_path']).replace("'", "''")))
+    os.makedirs(series_dir, exist_ok=True)
+    out = os.path.join(series_dir, 's_%s.parquet' % key)
+    con.execute("copy (select * exclude (_rn) from (%s) order by period nulls last, table_id, _rn) to '%s' (format parquet, compression zstd)"
+                % (' union all by name '.join(parts), out.replace("'", "''")))
+
+
 # ---------------------------------------------------------------- main run
 def run(parsed, catalog, debug=False):
     t0 = time.time()
@@ -595,20 +764,29 @@ def run(parsed, catalog, debug=False):
     log.info('%d tables', len(tabs))
     pq = duckdb.connect(':memory:')
     kinds, tiers, reasons, lang, cells, has_total = {}, {}, {}, {}, {}, {}
+    cache = load_cache(parsed)
+    hits = 0
     for k, t in enumerate(tabs):
         tid = t['table_id']
         cols = colmap[tid]
-        has_total[tid], rows = sample(pq, os.path.join(parsed, t['parquet_path']))
-        f = analyse(cols, rows, has_total[tid])
+        ck = cache_key(t)
+        e = cache.get(ck)
+        if e is None:
+            ht, rows = sample(pq, os.path.join(parsed, t['parquet_path']))
+            strs = [str(v)[:200] for r in rows[:25] for v in r if isinstance(v, str)]
+            e = cache[ck] = {'has_total': ht, 'f': analyse(cols, rows, ht),
+                             'lang': guess_language([c['source_text'] or c['name'] for c in cols], strs),
+                             'cells': sorted({x.strip() for x in strs if len(x) <= 12})}
+        else:
+            hits += 1
+        f = e['f']
+        has_total[tid], lang[tid], cells[tid] = e['has_total'], e['lang'], set(e['cells'])
         kind, kr = classify_kind(t, f)
         tier, tr = classify_tier(t, kind, f)
         kinds[tid], tiers[tid], reasons[tid] = kind, tier, kr + tr
-        strs = [str(v)[:200] for r in rows[:25] for v in r if isinstance(v, str)]
-        lang[tid] = guess_language([c['source_text'] or c['name'] for c in cols], strs)
-        cells[tid] = {s.strip() for s in strs if len(s) <= 12}
         if debug and k % 2000 == 0:
             log.debug('%d tables classified', k)
-    log.info('classified in %.1f s', time.time() - t0)
+    log.info('classified in %.1f s (%d of %d from the cache)', time.time() - t0, hits, len(tabs))
     trans = link_translations(tabs, lang, cells)
 
     # series
@@ -631,31 +809,42 @@ def run(parsed, catalog, debug=False):
             period, src = extract_period(srcs, r.get('created'))
             mem.append({'t': t, 'period': period, 'source': src, 'issues': [], 'total': has_total[t['table_id']]})
         mem.sort(key=lambda m: (m['period'] or '', m['t']['table_id']))
-        seen = collections.Counter(m['period'] for m in mem if m['period'])
-        for m in mem:
-            if not m['period']:
-                m['issues'].append('no_period')
-            elif seen[m['period']] > 1:
-                m['issues'].append('duplicate_period')
-        series.append({'org': org, 'mem': mem})
-    series.sort(key=lambda s: (s['org'], title_for(s, pk), s['mem'][0]['t']['table_id']))
+        for m in mem:                                  # P12a2: hash of the data rows (cached)
+            ck = cache_key(m['t'])
+            if 'hash' not in cache[ck]:
+                cache[ck]['hash'] = content_hash(pq, os.path.join(parsed, m['t']['parquet_path']), has_total[m['t']['table_id']])
+            m['hash'] = cache[ck]['hash']
+            m['dup_of'] = None
+        mark_duplicates(mem, rs)
+        series.append({'org': org, 'mem': mem, 'key': None})
+    assign_keys(series, pk, colmap)
+    series.sort(key=lambda s: (s['org'], title_for(s, pk), s['key']))
+    save_cache(parsed, cache)
 
     out_path = os.path.join(parsed, 'enrich.duckdb')
     if os.path.exists(out_path):
         os.remove(out_path)
     en = duckdb.connect(out_path)
     en.execute('create table table_class(table_id varchar primary key, kind varchar, tier varchar, reasons varchar[], translation_of varchar, language varchar)')
-    en.execute('create table series(series_id integer primary key, organization varchar, org_title varchar, title varchar, signature varchar, '
+    en.execute('create table series(series_id varchar primary key, organization varchar, org_title varchar, title varchar, signature varchar, '
                'column_names varchar[], members integer, first_period varchar, last_period varchar, view varchar, weak_members integer, '
-               'dup_periods integer, cols_added integer, cols_removed integer, cols_renamed integer, drift_examples varchar[])')
-    en.execute('create table series_members(series_id integer, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean)')
-    en.execute('create table series_columns(series_id integer, canonical varchar, table_id varchar, source_name varchar, score double)')
+               'dup_periods integer, cols_added integer, cols_removed integer, cols_renamed integer, drift_examples varchar[], '
+               'dup_content integer, repeated integer, materialized boolean)')
+    en.execute('create table series_members(series_id varchar, table_id varchar, period varchar, period_source varchar, issues varchar[], has_total boolean, '
+               'duplicate_of varchar, content_hash varchar)')
+    en.execute('create table series_columns(series_id varchar, canonical varchar, table_id varchar, source_name varchar, score double)')
     en.executemany('insert into table_class values (?,?,?,?,?,?)',
                    [[t['table_id'], kinds[t['table_id']], tiers[t['table_id']], reasons[t['table_id']], trans.get(t['table_id']), lang[t['table_id']]] for t in tabs])
-    stats = {'series': 0, 'members': 0, 'weak': 0, 'dup': 0}
+    stats = {'series': 0, 'members': 0, 'weak': 0, 'dup': 0, 'dup_content': 0, 'repeated': 0, 'materialized': 0}
     review = []
     sm_rows, sc_rows, s_rows = [], [], []
-    for n, s in enumerate(series, 1):
+    series_dir = os.path.join(parsed, 'series')
+    mat_sig = cache.setdefault('_series_files', {})       # key -> signature of the members and columns that the file was written from
+    keep_files = set()
+    t_mat = 0.0
+    skipped = 0
+    for s in series:
+        n = s['key']
         mem = s['mem']
         members = [m['t'] for m in mem]
         canon = canonical_columns(members, colmap, toks)
@@ -681,23 +870,47 @@ def run(parsed, catalog, debug=False):
         periods = [m['period'] for m in mem if m['period']]
         weak = sum(1 for m in mem if m['source'] == 'created')
         dup = sum(1 for m in mem if 'duplicate_period' in m['issues'])
+        dupc = sum(1 for m in mem if m['dup_of'])
+        rep_c = sum(1 for m in mem if 'repeated_content' in m['issues'])
+        live = [m for m in mem if not m['dup_of']]
+        mat = len(live) >= MAT_MIN
+        if mat:
+            t1 = time.time()
+            sig = hashlib.sha1(json.dumps([[cache_key(m['t']), m['period'], m['source']] for m in live] + [[c, sorted((k, v[0]) for k, v in g['src'].items())] for c, g in canon]).encode()).hexdigest()
+            fname = os.path.join(series_dir, 's_%s.parquet' % n)
+            keep_files.add(fname)
+            if mat_sig.get(n) == sig and os.path.isfile(fname):
+                skipped += 1                                   # same members, same columns: the file is still right
+            else:
+                materialize(pq, parsed, n, live, canon, colmap, has_total, series_dir)
+                mat_sig[n] = sig
+            t_mat += time.time() - t1
+            stats['materialized'] += 1
         d0 = pk.get(members[-1]['package_id'], {})
         sig = ' | '.join(c for c, _ in canon[:12])
         s_rows.append([n, s['org'], d0.get('org_title'), title_for(s, pk), sig, [c for c, _ in canon], len(mem), min(periods) if periods else None,
-                       max(periods) if periods else None, 's_%d' % n, weak, dup, len(added), len(removed), len(renamed), ex])
+                       max(periods) if periods else None, 's_%s' % n, weak, dup, len(added), len(removed), len(renamed), ex,
+                       dupc, rep_c, mat])
         for m in mem:
-            sm_rows.append([n, m['t']['table_id'], m['period'], m['source'], m['issues'], m['total']])
+            sm_rows.append([n, m['t']['table_id'], m['period'], m['source'], m['issues'], m['total'], m['dup_of'], m['hash']])
         stats['series'] += 1
         stats['members'] += len(mem)
         stats['weak'] += weak
         stats['dup'] += dup
+        stats['dup_content'] += dupc
+        stats['repeated'] += rep_c
         # weak joins for review: pairs of consecutive different signatures
         tids = {m['t']['table_id'] for m in mem}
         for (a, b), (sc, nm) in joins.items():
             if a in tids and sc < REVIEW_BELOW:
                 review.append([n, s_rows[-1][3], s['org'], round(sc, 3), nm, a, b,
                                ' | '.join(c for c, _ in toks[a]), ' | '.join(c for c, _ in toks[b])])
-    for table, width, data in (('series', 16, s_rows), ('series_members', 6, sm_rows), ('series_columns', 5, sc_rows)):
+    if os.path.isdir(series_dir):                          # files of series that no longer qualify
+        for fn in os.listdir(series_dir):
+            if os.path.join(series_dir, fn) not in keep_files:
+                os.remove(os.path.join(series_dir, fn))
+    save_cache(parsed, cache)
+    for table, width, data in (('series', 19, s_rows), ('series_members', 8, sm_rows), ('series_columns', 5, sc_rows)):
         if data:
             en.executemany('insert into %s values (%s)' % (table, ','.join('?' * width)), data)
     en.close()
@@ -718,7 +931,7 @@ def run(parsed, catalog, debug=False):
         w.writerows(review)
     cnt_kind = collections.Counter(kinds.values())
     cnt_tier = collections.Counter(tiers.values())
-    stats.update(tables=len(tabs), kinds=dict(cnt_kind), tiers=dict(cnt_tier), translations=len(trans), review_rows=len(review),
+    stats.update(materialize_seconds=round(t_mat, 1), materialize_skipped=skipped, cache_hits=hits, tables=len(tabs), kinds=dict(cnt_kind), tiers=dict(cnt_tier), translations=len(trans), review_rows=len(review),
                  seconds=round(time.time() - t0, 1))
     return stats
 

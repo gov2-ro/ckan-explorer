@@ -377,6 +377,30 @@ class TestParseTables(unittest.TestCase):
         self.assertIn('sparse_columns_dropped', t['issues'])
         self.assertEqual(t['nrows'], 6)
 
+    def test_file_number_format_comma_thousands(self):
+        # a file with dot decimals (3.53) reads ' 5,421 ' as 5421; a file without them keeps the text
+        cells = [' 5,421     ', ' 3,162 ', ' 956 ', ' 8,479 ']
+        self.assertTrue(pt.file_en([[['A', ' 3.53 '], ['B', '1.64']]]))
+        self.assertFalse(pt.file_en([[['A', ' 3.53 '], ['B', '1,64']]]))     # comma decimal: Romanian
+        self.assertFalse(pt.file_en([[['A', '1.234'], ['B', '2.345']]]))       # 3 digits after the dot: not a decimal
+        typ, fmt, out, amb = pt.typed_column(cells, False, True)
+        self.assertEqual((typ, out[0], out[2]), ('BIGINT', 5421.0, 956.0))
+        self.assertEqual(pt.typed_column(cells, False, False)[0], 'VARCHAR')
+        rows = [['JUDET', 'Total', 'Rata'], ['ALBA', ' 5,421 ', ' 3.53 '], ['ARAD', ' 3,162 ', ' 1.64 '], ['BIHOR', ' 956 ', ' 2.25 '],
+                ['BRAILA', ' 5,154 ', ' 4.78 '], ['CLUJ', ' 4,000 ', ' 2.10 ']]
+        (t,) = pt.extract_tables(rows)
+        tc = [pt.typed_column(c, False, pt.file_en([rows])) for c in t['cols']]
+        self.assertEqual([x[0] for x in tc], ['VARCHAR', 'BIGINT', 'DOUBLE'])
+
+    def test_merged_super_header_not_long_text(self):
+        sup = 'Numarul pacientilor cu diagnostic de cancer ovarian care au beneficiat de panelul de teste genetice in anul de referinta'
+        rows = [['Judet', sup, None, 'Observatii'], [None, 'Panel 1', 'Panel 2', None]] + [['J%d' % i, 10 + i, 20 + i, 30 + i] for i in range(8)]
+        merges = [((0, 1), (0, 2))]
+        (t,) = pt.extract_tables(rows, merges)
+        self.assertEqual((t['header_first'], t['header_last']), (0, 1))
+        self.assertNotIn('long_header_text', t['reasons'])
+        self.assertGreaterEqual(t['confidence'], 0.6)
+
 
 if __name__ == '__main__':
     unittest.main()

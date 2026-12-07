@@ -13,10 +13,12 @@ The script sends no network requests. It never runs code from an input file.
 The header rule v2 and the ANPM adapter come from tools/parse-spike.py.
 v3: each table has a boolean column `_total` (totals rows are marked, not removed); a vertical merged range below the header fills down;
 a code row is never the header when a header-like row is above it; columns with a blank header and one value or none go to the table notes (wide tables).
+v4: a file that writes dot decimals in text cells (8.88, not exactly 3 digits) reads `20,406` as 20406 (comma thousands); the long-header penalty
+looks at the last header row only when the header has several rows (and allows 160 characters there).
 """
 import argparse, collections, csv, datetime as dt, hashlib, json, logging, math, os, re, shutil, sys, tempfile, time, unicodedata, zipfile
 
-PARSER_VERSION = 3
+PARSER_VERSION = 4
 MAXB = 10 * 1024 * 1024
 ANPM_ORG = 'agentia-nationala-pentru-protectia-mediului'
 ANPM_COLS = ['resource_id', 'station_code', 'station_description', 'parameter_name', 'formula', 'date', 'value',
@@ -517,7 +519,38 @@ def sheet_ro(rows):
     return any(isinstance(v, str) and COMMA_DEC.fullmatch(v.strip()) for r in rows for v in r)
 
 
-def typed_column(cells, ro_file=False):
+EN_DOT_DEC = re.compile(r'[-+]?\d+\.(\d{1,2}|\d{4,})')
+EN_NUM = re.compile(r'[-+]?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?')
+
+
+def file_en(sheets_rows):
+    """v4: True when a text cell of the file has a dot decimal (8.88; the fraction is not exactly 3 digits) and no sheet has comma
+    decimals. Then ',' is a thousands separator in the whole file (20,406 is 20406)."""
+    if any(sheet_ro(rows) for rows in sheets_rows):
+        return False
+    return any(isinstance(v, str) and EN_DOT_DEC.fullmatch(v.strip()) for rows in sheets_rows for r in rows for v in r)
+
+
+def en_numbers(vals):
+    """Comma-thousands numbers (20,406; 1,234.5). Returns (type, parsed) or None. At least one cell has a comma group;
+    all cells parse (without '-' and 'n/a', which become NULL)."""
+    parsed, comma = [], False
+    for v in vals:
+        t = v.strip()
+        if t.lower() in NULLISH:
+            parsed.append(None); continue
+        m = EN_NUM.fullmatch(t)
+        if not m:
+            return None
+        comma = comma or ',' in t
+        parsed.append(float(t.replace(',', '')))
+    if not comma:
+        return None
+    ints = all(x is None or (x.is_integer() and abs(x) < 9e15) for x in parsed)
+    return ('BIGINT' if ints else 'DOUBLE'), parsed
+
+
+def typed_column(cells, ro_file=False, en_file=False):
     """(type, format, cells for the Parquet file, ambiguous). Empty cells stay empty. A Romanian number column becomes numbers.
     ro_file: the sheet uses comma decimals, so a text column with dot groups is read as thousands (6.130 is 6130).
     Without comma decimals, a text column whose values all look like 6.130 (one dot group) is ambiguous: it stays text
@@ -525,6 +558,11 @@ def typed_column(cells, ro_file=False):
     vals = [v for v in cells if not empty(v)]
     t = column_type(vals)
     strs = vals and all(isinstance(v, str) for v in vals)
+    if strs and en_file and not ro_file and t == 'VARCHAR':
+        r = en_numbers(vals)
+        if r:
+            it = iter(r[1])
+            return r[0], 'en_thousands', [None if empty(v) else next(it) for v in cells], False
     if strs and t in ('DOUBLE', 'VARCHAR', 'BIGINT'):
         s = [v.strip() for v in vals]
         r = ro_numbers(vals, force=ro_file) if ro_file or t == 'VARCHAR' else None
@@ -623,7 +661,10 @@ def extract_tables(rows, merges=()):
             pen('single_row', 0.2)
         if len(cols) < 2:
             pen('one_column', 0.5)
-        if texts and (sum(len(x) for x in texts) / len(texts) > 50 or max(len(x) for x in texts) > 120):
+        # v4: in a multi-row header the merged super-header joins each column text; only the last row counts
+        multi = hlast is not None and hfirst is not None and hlast > hfirst
+        ltexts = [x.split(' / ')[-1] for x in texts] if multi else texts
+        if ltexts and (sum(len(x) for x in ltexts) / len(ltexts) > 50 or max(len(x) for x in ltexts) > (160 if multi else 120)):   # 113 correct tables have a 122-135 character leaf cell
             pen('long_header_text', 0.2)
         kinds = [kind(v) for col in cols for v in col[:50] if not empty(v)]
         if len(cols) == 2 and kinds and kinds.count('s') >= 0.9 * len(kinds):
@@ -877,11 +918,12 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
                                                                   empty_share=sum(1 for v in c if empty(v)) / len(c))
                                                               for i, (n, c) in enumerate(zip(names, cols))]))
             rec['status'] = 'ok'
+        en_file = file_en([r for _, r, _ in sheets])
         for si, (sname, rows, merges) in enumerate(sheets):
             ro_file = sheet_ro(rows)
             log.debug('  sheet %d %r: %d rows, %d merged ranges', si, sname, len(rows), len(merges))
             for ti, t in enumerate(extract_tables(rows, merges)):
-                tc = [typed_column(c, ro_file) for c in t['cols']]
+                tc = [typed_column(c, ro_file, en_file) for c in t['cols']]
                 if any(x[3] for x in tc):
                     t['issues'] = sorted(set(t['issues']) | {'ambiguous_number'})
                 types = [x[0] for x in tc]

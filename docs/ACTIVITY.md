@@ -1,5 +1,63 @@
 # Activity
 
+## 2026-12-07 — Opus review of P12a2; briefs P12a3 and P12b
+
+**Done**
+- Accepted P12a2 (v0.31.0). Ran all tests: parser 27, enrich 15, API 25, explorer JS 9; all pass. No HTML sinks.
+- Checked in Chrome on port 8011 (v4 data):
+  - The search page, tab "Serii", links to the stable key: `series.html?id=3c0b9582ab`.
+  - The ANOFM series shows 20 months, not 21: the duplicate 2025-08 file is left out. 2024-11 reads 20406 as a number. The two warnings read "1 fișier are …" after a reload without the cache. No console errors.
+- Wrote the briefs `docs/briefs/P12a3-parser-v5-keys.md` and `docs/briefs/P12b-mcp-tools.md`. They touch separate files, so two agents run them in parallel.
+- Download of waves 1+ and 2: 7,497 requests of about 13,310 at 23:40 (124 errors, 203 files over the size limit). The log counter shows 19,063 because it counts the wave-1 files that it skips.
+
+**Hard**
+- The series key is stable between two runs on the same files, but not when older files join. It hashes the title words that all members share and the sheet name of the oldest member. Wave 2 adds older files to existing series. Found by reading `assign_keys`; the P12a2 tests add only a newer member.
+
+**Decided**
+- **Tier A is the MCP default now, at 81% `yes` and 97% `yes` or `partly` (1 of 32 unusable).** The target stays 90% `yes` for P12a3. The P12a2 labels are stricter than the P12a labels, so 81% and 74% do not compare. The question set of P12b measures right answers, which is the real target. Cost of a wait for 90%: P12b would wait for another parser round.
+- **Series keys reuse the earlier key by member overlap** (P12a3). A pure hash cannot survive a change of the members. Cost: each enrich run needs the key file of the run before; a fresh build gets hash keys.
+- **Parser fixes before rule tuning.** The P12a2 tier-B rules hide 845 tables with an unfilled category column and 553 with amounts as text. A parser fix makes these tables usable; a rule only hides them.
+- **The builder of the question set does not grade it.** The P12b agent writes the questions and knows the answers. Opus runs the questions with fresh agents that see only the MCP tools, through `tools/mcp-call.py`.
+
+## 2026-12-07 — P12a2 parser v4, tier-A rules, stable series keys, duplicates, materialized series (Sonnet)
+
+**Done**
+- `parse-tables.py` is v4 (`PARSER_VERSION = 4`). Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v4/` (wave 1, 1,123 s; v3 is untouched). 2 new tests (27 in all).
+  - File number format: a file with a dot decimal in a text cell (`8.88`, not exactly 3 digits) and no comma decimal reads `20,406` as 20406. 148 columns in 49 tables got `format = en_thousands`. ANOFM `numar_total_someri` is BIGINT (VARCHAR in v3).
+  - Long header: in a multi-row header only the last row counts, and the limit for one cell is 160 characters (120 for a one-row header).
+- `enrich-catalog.py`: series key, content hash, `duplicate_of`, issue `repeated_content`, one Parquet file for each series with 30 or more members, cache. `api.py` and the explorer follow. 13 new tests (enrich 15, API 25, explorer JS 9, parser 27; all pass).
+- Labels: `labels-tierA-holdout.csv` (50 rows, seed 13, drawn from the v4 enrich output before any rule change) and `labels-tierA-tuning.csv` (104 rows: 40 new with seed 11, and the 64 tier-A rows of `labels-kinds.csv` on v4). Columns: `n, split, table_id, usable, reason`.
+
+**Measured**
+- Parser v3 / v4 on wave 1: ok 5,708 / 5,708; no_table 45 / 45; tables 16,530 / 16,530; data rows 8,488,834 both. Confidence 0.9 or more 7,930 / 7,949; 0.7-0.9 3,862 / 3,979; 0.5-0.7 2,770 / 2,876; under 0.5 1,968 / 1,726. Reason `long_header_text` 615 / 218. 284 tables changed confidence, all up. VARCHAR columns 118,487 / 118,339. Parquet 463 MB both.
+- The 4 label sets (header first row; my scorer): `labels.csv` 34 of 40 / 34 (spike files); `labels-holdout.csv` 10 of 12 / 10; `labels-wave1.csv` tuning 37 / 37 and hold-out 18 / 18 (first and last row 37 / 37 and 17 / 17). No set changed. (The P10c3 entry gave 38 for the wave-1 tuning rows; my scorer counts one less in both versions.)
+- The 4 lost files (9f650f61, ab18c2ed, d1a9e2a9, e938f698) are one form: the centralised budget of the Secretariat General of the Government. The header block (rows 13-19, with a code row) has no data rows. The data are 2-row blocks (`I` and `II` rows with 0.0) split by blank rows, 185 to 626 blocks. The loss is right: v2 gave a 2-row junk table at confidence 0.15. Not fixed. A "form" rule that joins the blocks is a possible later task.
+- 01c84946 (the example of the brief) keeps `long_header_text` with the 120 limit because one leaf cell has 135 characters. 113 of the 128 remaining multi-row cases have a leaf of 122-135 characters, so the multi-row limit is 160. I chose 160 after I saw these 113 cases; they were not labelled. Cost: a really long header cell of 125-160 characters is not penalised in a multi-row header.
+- Tier sizes (tables). v3: A 10,192 / B 3,271 / C 3,067 (v3 parse, v3 rules). v4 parse with the P12a rules: A 10,373 / B 3,332 / C 2,825. v4 with the new rules: A 8,008 / B 5,697 / C 2,825. Tier A falls by 22.8% (limit 25%).
+- Tier-A precision (`yes`). Strict labels: `yes` = header and every column right; `partly` = usable with one defect (text amounts, blank cells that a merge should fill, a lost header cell, damaged letters); `no` = unusable.
+  - Hold-out, before the new rules: 26 of 50 (52%); 7 `no`, 17 `partly`. After: 26 of 32 (81.3%), 1 `no`, 5 `partly`. **The 90% target is missed.** All 26 `yes` tables stay in tier A. `yes` or `partly`: 31 of 32 (97%).
+  - Tuning, after the re-check: before 73 of 104 (70%); after 73 of 81 (90.1%). 0 `yes` tables leave tier A. Re-checked rows: 61 and 98 of `labels-kinds.csv` changed from `yes` to `partly` (damaged letters in the names). The 100 table ids exist in v4 unchanged. Kind and tier changed for 6 of them (3 A to B, 3 B to C), all `partly`.
+  - Remaining hold-out failures in tier A: a column of dashes typed as text (`suma_fen_lei`), sub-total rows with a word after `total` (`TOTAL CHELTUIELI ...`) that `_total` does not mark, a column of integer amounts as text, dates as columns (2 columns), a 3x3 metadata block, one `TOTAL VENITURI` row not marked. I did not tune on them.
+- Rules (tier B): 2 or more header cells such as `c_91` (digits only after 1-2 letters); a `?` or U+FFFD inside a word of a header; a `col_N` column that holds data (30% filled, not a counter, not one note); a text column of amounts (80% or more are 3+ digit amounts or a dash; one amount at least); a text column among the first 3 that is under 40% filled (a merged cell not filled down). Tables out of tier A by rule: blank lead 845, amounts as text 553, lost header 510, data-like header 370, damaged letters 80. Kind `layout`: 5 or more column headers with a period (year, quarter, month; `parse_period` on the source text): 17 tier-A tables, 0 on the hold-out. The plain name rule found 0 on v3.
+- Series keys: SHA-1 (10 hex characters) of organization, sheet key, table index and the title words that all members share. Same key if a member joins with the same title words (test). A v3 enrich run with the new code (scratch copy) gave 552 series; 540 keep the key on v4 (97.8%), 539 with the same member count. v4: 569 series, 10,445 members.
+- Content hash (sum of the row hashes, row order does not count, `_total` left out). v4: 271 members are `duplicate_of` an older member (same period, same rows); 2,750 members have `repeated_content` (a later period with the rows of an earlier period; 3 or more rows). Duplicate periods that stay: 2,013 (from 2,394 on v3). ANOFM: 2025-08 `duplicate_of` the older file, 2025-11 `repeated_content`.
+- Type conflicts: 6,035 series columns; 327 have two or more types among the members; 217 end as text. ANOFM columns are BIGINT.
+- Materialized series: 90 series with 30 or more members (7,007 members), 74 MB. First rows call on the largest series (408 files, 2.4 M rows): 0.38 s (v2: 6.8 s; v3 lazy view: not measured); the second call 25 ms.
+- Enrich timings (Mac, NAS): cold 414 s (first run, parse running at the same time; 1,250 s when the Parquet files were not in the disk cache), with 118-148 s for the series files; second run with the cache 66 s (classify 1.3 s, series files skipped). A change of the feature code takes 75 s more.
+
+**Hard**
+- The first v4 parse ran with the 120-character limit for multi-row headers; I saw the 113 cases of 122-135 characters and parsed again (26 min, with the enrich run in parallel).
+- `data_names` as `^[a-z]{1,2}_\d+` fired on `c_25_29_ani` (age groups "25 - 29 ani"). The rule needs digits only after the letters. Found on 2 tuning `yes` tables.
+- The API sandbox allows only `tables/`; the series files need `series/` in `allowed_directories`.
+- I labelled the hold-out with a stricter view than the P12a labels (text amounts and unfilled merged cells count as `partly`). So 52% before is not the 74% of P12a. I re-labelled the 2 rows of the tuning set that conflict.
+
+**Decided**
+- Series key without the column names: the title words and the sheet key are stable when columns drift. Cost: two series with the same title words and sheet but different columns collide; then the oldest member's column names go into the hash (a third one gets a counter). I did not count the collisions; the 569 keys of v4 are all different (primary key of `series`).
+- Cache key (source sha256, parser version, table id, rows, columns), not a hash of the Parquet file. Cost: a parser change without a version bump gives stale features. The content hash and the series files use the same key. A change of `analyse` needs `FEATURE_VERSION`.
+- `repeated_content` marks every later period with the rows of an earlier period, not only the next one. 2,750 is a high count; it holds many weekly tables of 4-9 rows (Programe Europene) that repeat. P13 should filter by size.
+- Materialize in `enrich-catalog.py` and read in `api.py`; the SELECT logic exists twice (lazy view and file writer). Cost: two places to change. The alternative (a shared module) needs a new file.
+- Hold-out used once; tuning set used for all rules. The period rule (5 columns) was added after the hold-out measure; it moved no hold-out table.
+
 ## 2026-12-07 — Opus review of P10c3 and P12a; API on v3
 
 **Done**
