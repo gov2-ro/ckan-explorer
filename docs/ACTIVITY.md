@@ -1,5 +1,21 @@
 # Activity
 
+## 2026-12-07 — P10 design: data.gov.ro as a data API (session goal)
+
+**Done**
+- Wrote the design `docs/specs/P10-data-api.md` and the spike brief `docs/briefs/P10a-parse-spike.md`.
+- Measured the portal (catalog of 2026-10-27): XML 18,337 resources (46%; ANPM 16,606, one schema), XLSX/XLS/ODS 16,963 (43%), CSV 2,556 (6%). Tabular files under 100 MB: 19,400 in 4,543 datasets; median size 3 KB (CSV) to 40 KB (XLS); estimated total 28.5 GB or less.
+- Checked the other GOV2 projects: none serves data.gov.ro data. `tempo-ins-dump` (ins.gov2.ro) has the stack to reuse: Parquet, DuckDB, FastAPI, public MCP.
+- Checked geana: MF payers (834 MB) and ONRC companies (752 MB) are there, as inputs of `institutii-publice`. The SEAP files of 2026-11-03 are missing (backlog).
+
+**Hard**
+- One ANPM sample (station RO0152A, January 2007, 1.7 KB) holds only the station and parameter lists, with no readings. The spike must count the empty files.
+
+**Decided**
+- Owner, 2026-12-07: the P10a spike goes ahead (about 320 requests), files on DCx2. The full mirror goes on geana.
+- Parse the files ourselves; keep the portal DataStore only as a reference. Cost of the alternative: a DataStore proxy covers 11%, with DataPusher headers.
+- Parquet plus DuckDB plus FastAPI, as `tempo-ins-dump`. Cost of the alternative (Datasette on SQLite): less code, but a second stack and a second full copy of the data.
+
 ## 2026-12-07 — P8 fetch-fields.py built and run
 
 **Done**

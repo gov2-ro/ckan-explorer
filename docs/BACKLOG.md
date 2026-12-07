@@ -19,8 +19,8 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 - [x] **P8 — Fetch resource fields.** Done: 4,500 of 4,500 resources have a record (4,446 ok, 54 not_found). `fetch-fields.py`: batched `datastore_search_sql` (names, row count, 3 sample rows); `datastore_search` per resource as the fallback. Spec: `docs/specs/P8-fetch-fields.md` (revised 2026-12-07). Brief: `docs/briefs/P8-fetch-fields.md`.
 - [ ] P8 follow-up: show the `sample` rows in the P7 fields UI, so that a reader sees when DataPusher took a title row as the header.
 - [~] **P10 — data.gov.ro as a data API** (session goal, 2026-12-07). Design: `docs/specs/P10-data-api.md`. Pipeline: file mirror, parse to Parquet tables, FastAPI + DuckDB + MCP (the `tempo-ins-dump` stack).
-  - [ ] Waits for owner: **P10a — Parse spike.** Brief: `docs/briefs/P10a-parse-spike.md`. 320 sample files, about 320 requests, under 300 MB. Measures the share of files that parse into clean tables.
-  - [ ] Waits for owner: **P10b — Full mirror.** About 36,000 requests, up to 30 GB (tabular files under 100 MB, ANPM XML). Needs a target disk: `DCx2` has 5.8 GB free; `geana` was not attached (2026-12-07).
+  - [~] **P10a — Parse spike.** Brief: `docs/briefs/P10a-parse-spike.md`. 320 sample files, about 320 requests, under 300 MB, on DCx2. Owner approved 2026-12-07. Measures the share of files that parse into clean tables.
+  - [ ] Waits for owner: **P10b — Full mirror.** About 36,000 requests, up to 30 GB (tabular files under 100 MB, ANPM XML). Disk: geana (owner, 2026-12-07; 186 GB free). Go after the P10a numbers.
   - [ ] P10c — Parse all to Parquet and a catalog DuckDB.
   - [ ] P10d — API and MCP on the Mac; then a deploy decision (Hetzner is small).
   - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.
@@ -34,6 +34,7 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
 
 ## Bugs and defects
 
+- [ ] Waits for owner: the SEAP files of 2026-11-03 (291 resources, 15 GB) are missing. `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-adr-achizitii-publice-dump/` holds only `packages.json`. No copy on DCx2, `~/devbox`, `~/xdev` or `~/Downloads` (2026-12-07). `institutii-publice/scripts/extract_seap.py` reads that folder. Download again (291 requests, 15 GB), or confirm that the deletion was on purpose.
 - [ ] Legacy `package-stats.csv` files have duplicate rows (data.gov.ro: 4766 rows, 3961 ids; data.humdata.org: 18350 rows, 17500 ids). See ANALYSIS.md section 2.
 - [ ] Legacy data.humdata.org CSV: 3738 rows have empty `num_resources` and `org_name`. Cause not checked.
 
