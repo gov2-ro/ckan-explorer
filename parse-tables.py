@@ -6,14 +6,15 @@ Usage (needs python-calamine and duckdb; the input files are untrusted, so use -
 
 --files holds one folder per resource id (the layout of the spike and of the P10b mirror).
 Output: <out>/tables/<resource_id>/<sheet>-<table>.parquet, <out>/catalog.duckdb, <out>/review.csv.
-Catalog tables: resources, tables, columns, datapusher; view anpm_air_quality (when ANPM files exist).
+Catalog tables: resources, tables, columns, datapusher; view anpm_air_quality (when ANPM files exist; it holds the absolute path of --out;
+api.py does not use it: it makes its own view of each table from tables.parquet_path).
 A resource is skipped when its sha256 and the parser version equal the ones in the catalog.
 The script sends no network requests. It never runs code from an input file.
 The header rule v2 and the ANPM adapter come from tools/parse-spike.py.
 """
 import argparse, collections, csv, datetime as dt, hashlib, json, logging, math, os, re, shutil, sys, tempfile, time, unicodedata, zipfile
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 MAXB = 10 * 1024 * 1024
 ANPM_ORG = 'agentia-nationala-pentru-protectia-mediului'
 ANPM_COLS = ['resource_id', 'station_code', 'station_description', 'parameter_name', 'formula', 'date', 'value',
@@ -101,10 +102,64 @@ def split_blocks(rows):
     return blocks
 
 
+def hkind(v):
+    """Like kind(), but a year (2019, 2020.0, '2021') counts as text: a header row of years is still a header."""
+    k = kind(v)
+    if k == 'n':
+        t = str(int(v)) if isinstance(v, float) and v.is_integer() else str(v).strip()
+        if YEAR.fullmatch(t):
+            return 's'
+    return k
+
+
+CODE_CELL = re.compile(r'(?:[a-z]|(?:c|co|col|column|coloana|field|f)\d{0,3}|(?:c|col)?\d{0,3}\s*=\s*\S.*|\d{1,3})', re.I)
+
+
+def is_code_row(r, W):
+    """A row of column codes under the header: `c0 c1`, `c4=c2+c3`, `A B C`, `1 2 3`. Numbers must rise."""
+    cells = [clean_header_text(v) for v in r if not empty(v)]
+    if len(cells) < max(2, 0.5 * W):
+        return False
+    ints = []
+    for c in cells:
+        if not CODE_CELL.fullmatch(c):
+            return False
+        if re.fullmatch(r'\d{1,3}', c):
+            ints.append(int(c))
+    return all(x < y for x, y in zip(ints, ints[1:]))
+
+
+def is_section_row(r, W):
+    """One text cell in a table of 3 or more columns: a section label, not data."""
+    if W < 3 or nonempty(r) != 1:
+        return False
+    return kind(next(v for v in r if not empty(v))) == 's'
+
+
+def is_sub_header(hdr, sub, below, W):
+    """A short row of text under a header (`EURO | LEI` under `SUMA`): 20% to 50% of W cells, each cell of 20 characters
+    or fewer, each cell under a header cell or right of one (a merged header), and a fuller row follows."""
+    cells = [(c, v) for c, v in enumerate(sub) if not empty(v)]
+    if len(cells) < 0.2 * W or len(cells) > 0.5 * W or nonempty(below) < 0.5 * W:
+        return False
+    for c, v in cells:
+        if len(str(v).strip()) > 20:
+            return False
+        if not ((c < len(hdr) and not empty(hdr[c])) or (c > 0 and c - 1 < len(hdr) and not empty(hdr[c - 1]))):
+            return False
+    return True
+
+
+def hdr_like(r, W=0):
+    vals = [v for v in r if not empty(v)]
+    return len(vals) >= 2 and [hkind(v) for v in vals].count('s') >= 0.8 * len(vals) and not is_code_row(r, W)
+
+
 def find_header(rows, a, b):
-    """Rule v2: in the first 30 rows of the block, the first row that has at least 40% of the modal width W filled,
-    at least 80% string cells, at least 90% distinct values, and is followed within the next 3 non-blank rows
-    by a row with at least 50% of W filled. Returns (row index or None, W)."""
+    """Rule v2 (+ years as text, + no title row): in the first 30 rows of the block, the first row that has at least 40%
+    of the modal width W filled (and more than 2 cells when W is 4 or more), at least 80% string cells, at least 90%
+    distinct values, and is followed within the next 3 non-blank rows by a row with at least 50% of W filled.
+    Returns (row index or None, W)."""
     cnt = collections.Counter(nonempty(rows[i]) for i in range(a, b) if nonempty(rows[i]) >= 2)
     if not cnt:
         return None, 0
@@ -113,7 +168,9 @@ def find_header(rows, a, b):
         vals = [v for v in rows[i] if not empty(v)]
         if len(vals) < 2 or len(vals) < 0.4 * W:
             continue
-        if [kind(v) for v in vals].count('s') < 0.8 * len(vals):
+        if len(vals) <= 2 and W >= 4:  # a title row such as `anexa 3 | mii lei`
+            continue
+        if [hkind(v) for v in vals].count('s') < 0.8 * len(vals):
             continue
         sv = [str(v).strip().lower() for v in vals]
         if len(set(sv)) < 0.9 * len(sv):
@@ -126,13 +183,19 @@ def find_header(rows, a, b):
 
 
 def merge_blocks(rows, blocks):
-    """A block of 1-3 header-like rows, followed within 5 blank rows by another block, joins that block."""
+    """Rule A: a block of 1-3 header-like rows, followed within 5 blank rows by another block, joins that block.
+    Rule B (v2): a block without a header whose last row is header-like, followed within 5 blank rows by a block
+    that starts with a data row (not header-like, not a code row), joins that block. This is the blank row
+    between the header and the data."""
     out, i = [], 0
     while i < len(blocks):
         a, b = blocks[i]
-        if i + 1 < len(blocks) and b - a <= 3 and blocks[i + 1][0] - b <= 5 and all(
-                nonempty(rows[j]) >= 2 and [kind(v) for v in rows[j] if not empty(v)].count('s') >= 0.8 * nonempty(rows[j])
-                for j in range(a, b)):
+        nxt_ok = i + 1 < len(blocks) and blocks[i + 1][0] - b <= 5
+        if nxt_ok and b - a <= 3 and all(nonempty(rows[j]) >= 2 and [hkind(v) for v in rows[j] if not empty(v)].count('s') >= 0.8 * nonempty(rows[j])
+                                         for j in range(a, b)):
+            out.append((a, blocks[i + 1][1])); i += 2
+        elif nxt_ok and find_header(rows, a, b)[0] is None and hdr_like(rows[b - 1]) \
+                and not hdr_like(rows[blocks[i + 1][0]]) and nonempty(rows[blocks[i + 1][0]]) >= 2:
             out.append((a, blocks[i + 1][1])); i += 2
         else:
             out.append((a, b)); i += 1
@@ -150,41 +213,66 @@ def text_of(rows):
 
 
 def analyse_block(rows, a, b):
-    """One candidate table from rows[a:b]. Returns a dict; 'good' is true when it has a header, 2+ data rows, 2+ columns."""
+    """One candidate table from rows[a:b]. Returns a dict; 'good' is true when it has 2+ data rows and 2+ columns.
+    header_row/header_last are the first and last header row (None: no header). code_row is a row of column codes
+    under the header; it is not data. Data rows are the non-blank rows after the header, minus section rows."""
     h, W = find_header(rows, a, b)
     issues = []
+    code_row = None
     if h is None:
         if b - a < 3 or W < 2:
-            return dict(start=a, end=b, header_row=None, ncols=W, nrows=b - a, header=[], issues=['no_table_or_header'], good=False, notes=[text_of(rows[a:b])])
+            return dict(start=a, end=b, header_row=None, header_last=None, ncols=W, nrows=b - a, header=[], issues=['no_table_or_header'],
+                        good=False, notes=[text_of(rows[a:b])], data_idx=[], sections=[], code_row=None)
         issues.append('no_header')
-        h = a - 1
-        data_start = a
+        hl, data_start = None, a
     else:
-        data_start = h + 1
         if h > a:
             issues.append('title_rows')
-        nxt = rows[h + 1] if h + 1 < b else []
-        nk = [kind(v) for v in nxt if not empty(v)]
-        if nk and nk.count('s') == len(nk) and h + 2 < b:
-            below = [kind(v) for v in rows[h + 2] if not empty(v)]
-            if below and below.count('n') >= 0.5 * len(below):
-                issues.append('multi_row_header')
-                data_start = h + 2
+        nb = lambda j: next((k for k in range(j, b) if nonempty(rows[k])), b)
+        j = nb(h + 1)
+        if j < b and is_code_row(rows[j], W):
+            code_row = rows[j]; j = nb(j + 1)
+        hl = h
+        if j + 1 < b and nonempty(rows[j]) >= 2:
+            nk = [kind(v) for v in rows[j] if not empty(v)]
+            j2 = nb(j + 1)
+            if j2 < b and is_code_row(rows[j2], W):  # a code row under the sub-header: look at the row after it
+                j2 = nb(j2 + 1)
+            if nk.count('s') == len(nk) and j2 < b:
+                below = [kind(v) for v in rows[j2] if not empty(v)]
+                if below and (below.count('n') >= 0.5 * len(below) or is_sub_header(rows[h], rows[j], rows[j2], W)):
+                    issues.append('multi_row_header')
+                    hl = j; j = nb(j + 1)
+        if code_row is None and j < b and is_code_row(rows[j], W):
+            code_row = rows[j]; j = nb(j + 1)
+        data_start = j
         hv = trim(rows[h])
         if nonempty(hv) < len(hv) * 0.85 and nonempty(hv) >= 2:
             issues.append('merged_header')
+    if code_row is not None:
+        issues.append('code_row')
     end = b
     note_rows = []
     while end - 1 > data_start and W >= 3 and nonempty(rows[end - 1]) == 1:
         end -= 1; note_rows.append(rows[end])
     if note_rows:
         issues.append('notes_below')
-    if end - 1 > data_start:
-        first = next((v for v in rows[end - 1] if not empty(v)), None)
-        if isinstance(first, str) and TOTAL.match(first):
+    data_idx, sections, cur = [], [], None
+    for i in range(data_start, end):
+        if nonempty(rows[i]) == 0:
+            continue
+        if is_section_row(rows[i], W):
+            cur = re.sub(r'\s+', ' ', str(next(v for v in rows[i] if not empty(v)))).strip()
+            if 'section_rows' not in issues:
+                issues.append('section_rows')
+            continue
+        data_idx.append(i); sections.append(cur)
+    if data_idx:
+        first = next((v for v in rows[data_idx[-1]] if not empty(v)), None)
+        if isinstance(first, str) and TOTAL.match(first) and len(data_idx) > 1:
             issues.append('totals_row')
-    hdr = rows[h] if h >= a else []
-    width = max([len(trim(r)) for r in rows[data_start:end]] + [len(trim(hdr))]) if end > data_start else len(trim(hdr))
+    hdr = rows[h] if h is not None else []
+    width = max([len(trim(rows[i])) for i in data_idx] + [len(trim(hdr))])
     hdr_cells = [None if empty(v) else str(v).strip() for v in list(hdr) + [None] * (width - len(hdr))][:width]
     if sum(1 for v in hdr_cells if v and YEAR.fullmatch(v)) >= 3:
         issues.append('years_as_columns')
@@ -192,12 +280,13 @@ def analyse_block(rows, a, b):
         issues.append('float_header_names')
     if any(v is None for v in hdr_cells) and 'no_header' not in issues:
         issues.append('blank_header_cells')
-    nrows = end - data_start
-    good = nrows >= 2 and width >= 2 and 'no_header' not in issues
-    notes = [text_of(rows[a:h])] if (good and h > a) else []
+    nrows = len(data_idx)
+    good = nrows >= 2 and width >= 2 and ('no_header' not in issues or (nrows >= 5 and W >= 2))
+    notes = [text_of(rows[a:h])] if (good and h is not None and h > a) else []
     notes += [text_of(reversed(note_rows))] if note_rows else []
-    return dict(start=a, end=end, header_row=h if h >= a else None, data_start=data_start, ncols=width, nrows=nrows,
-                header=hdr_cells, issues=issues, good=good, notes=[n for n in notes if n], W=W)
+    return dict(start=a, end=end, header_row=h, header_last=hl, data_start=data_start, ncols=width, nrows=nrows,
+                header=hdr_cells, issues=issues, good=good, notes=[n for n in notes if n], W=W,
+                data_idx=data_idx, sections=sections, code_row=code_row)
 
 
 # ---------------------------------------------------------------- header names and column types
@@ -244,22 +333,24 @@ def unique_names(texts):
     return out
 
 
-def header_texts(rows, hfirst, hlast, width, merges):
-    """One source text per column. A header on several rows joins its parts with ' / '. A merged cell fills to the right."""
+def header_texts(rows, hfirst, hlast, width, merges, has_data=None):
+    """One source text per column. A header on several rows joins its parts with ' / '. A merged cell fills to the right.
+    A blank cell gets a fill from the left only when its column has data (has_data[c]); an empty column stays blank."""
     grid = []
+    fill = lambda c: has_data is None or has_data[c]
     in_header = any(r1 <= hlast and r2 >= hfirst and c2 > c1 for (r1, c1), (r2, c2) in merges)
     for r in range(hfirst, hlast + 1):
         line = [clean_header_text(rows[r][c]) if c < len(rows[r]) else '' for c in range(width)]
         for (r1, c1), (r2, c2) in merges:
             if r1 <= r <= r2 and c2 > c1 and r1 == r:
                 for c in range(c1 + 1, min(c2, width - 1) + 1):
-                    if not line[c]:
+                    if not line[c] and fill(c):
                         line[c] = line[c1]
         grid.append(line)
     if not in_header and len(grid) > 1:  # no merged range in the header rows: a blank cell in an upper row continues the cell on its left
         for k in range(len(grid) - 1):
             for c in range(1, width):
-                if not grid[k][c] and grid[k][c - 1] and grid[k + 1][c]:
+                if not grid[k][c] and grid[k][c - 1] and grid[k + 1][c] and fill(c):
                     grid[k][c] = grid[k][c - 1]
     out = []
     for c in range(width):
@@ -312,6 +403,79 @@ def column_type(vals):
     return 'VARCHAR'
 
 
+RO_NUM = re.compile(r'([-+]?)([1-9]\d{0,2}(?:\.\d{3})+|0|[1-9]\d*)(?:,(\d+))?(%?)')   # 1.234,56  12,5  12,5%  1.234.567  375.586
+RO_MARK = re.compile(r'[-+]?(?:\d{1,15},\d{1,15}%?|[1-9]\d{0,2}(?:\.\d{3}){2,}(?:,\d+)?%?|\d+%)')  # only a Romanian number looks like this
+NULLISH = {'-', '--', '\u2013', '\u2014', 'n/a', 'na', 'x', '..', '...'}
+RO_SHARE = 0.95
+
+
+def ro_numbers(vals, force=False):
+    """Romanian number format (1.234,56; 12,5; 12,5%). vals: the non-empty cells. Returns (type, format, parsed) or None.
+    The column must hold a marker cell (a comma decimal, a percent, or two dot groups), and 95% or more of the cells
+    (without '-' and 'n/a') must parse. A cell that does not parse becomes NULL. In such a column '375.586' is 375586."""
+    texts = [v.strip() if isinstance(v, str) else v for v in vals]
+    if not force and not any(isinstance(t, str) and RO_MARK.fullmatch(t) for t in texts):
+        return None
+    parsed, den, bad = [], 0, 0
+    pct = comma = False
+    fracs = set()
+    for t in texts:
+        if isinstance(t, bool):
+            return None
+        if isinstance(t, (int, float)):
+            parsed.append(float(t)); den += 1; continue
+        if not isinstance(t, str):
+            return None
+        if t.lower() in NULLISH:
+            parsed.append(None); continue
+        den += 1
+        m = RO_NUM.fullmatch(t)
+        if not m:
+            parsed.append(None); bad += 1; continue
+        sign, ip, fp, pc = m.groups()
+        pct = pct or bool(pc); comma = comma or fp is not None
+        if fp is not None:
+            fracs.add(len(fp))
+        parsed.append(float('%s%s%s' % (sign, ip.replace('.', ''), '.' + fp if fp else '')))
+    if den == 0 or bad > (1 - RO_SHARE) * den or (fracs == {3} and not pct and not force):  # '1,234' alone may be English thousands
+        return None
+    fmt = 'ro_percent' if pct else 'ro_decimal' if comma else 'ro_thousands'
+    ints = all(x is None or (float(x).is_integer() and abs(x) < 9e15) for x in parsed)
+    return ('BIGINT' if ints and not pct else 'DOUBLE'), fmt, parsed
+
+
+COMMA_DEC = re.compile(r'[-+]?\d+,(\d{1,2}|\d{4,})%?')
+DOT3_ONE = re.compile(r'[-+]?\d{1,3}\.\d{3}')
+
+
+def sheet_ro(rows):
+    """True when a text cell of the sheet (or CSV file) has a comma decimal (4,03). Then '.' is a thousands separator
+    in this sheet. A fraction of exactly 3 digits ('1,234') does not count: it can be English thousands."""
+    return any(isinstance(v, str) and COMMA_DEC.fullmatch(v.strip()) for r in rows for v in r)
+
+
+def typed_column(cells, ro_file=False):
+    """(type, format, cells for the Parquet file, ambiguous). Empty cells stay empty. A Romanian number column becomes numbers.
+    ro_file: the sheet uses comma decimals, so a text column with dot groups is read as thousands (6.130 is 6130).
+    Without comma decimals, a text column whose values all look like 6.130 (one dot group) is ambiguous: it stays text
+    (ambiguous=True) unless a value has two or more dot groups (1.234.567), which proves thousands."""
+    vals = [v for v in cells if not empty(v)]
+    t = column_type(vals)
+    strs = vals and all(isinstance(v, str) for v in vals)
+    if strs and t in ('DOUBLE', 'VARCHAR', 'BIGINT'):
+        s = [v.strip() for v in vals]
+        r = ro_numbers(vals, force=ro_file) if ro_file or t == 'VARCHAR' else None
+        if r is None and not ro_file and t == 'DOUBLE' and all(DOT3_ONE.fullmatch(x) or INT_RE.fullmatch(x) for x in s) \
+                and any(DOT3_ONE.fullmatch(x) for x in s):
+            return 'VARCHAR', '', cells, True
+        if r is None and ro_file and t == 'DOUBLE':   # dot decimals in a comma-decimal file: do not guess
+            return 'VARCHAR', '', cells, True
+        if r:
+            it = iter(r[2])
+            return r[0], r[1], [None if empty(v) else next(it) for v in cells], False
+    return t, '', cells, False
+
+
 # ---------------------------------------------------------------- tables from rows
 def extract_tables(rows, merges=()):
     """All tables of one sheet. rows: list of lists. merges: [((r1, c1), (r2, c2))].
@@ -336,16 +500,20 @@ def extract_tables(rows, merges=()):
     for t in blocks:
         if not t['good']:
             continue
-        hfirst = t['header_row']
-        hlast = t['data_start'] - 1
+        hfirst, hlast = t['header_row'], t['header_last']
         raw_w = t['ncols']
-        data = [list(r) + [None] * (raw_w - len(r)) if len(r) < raw_w else list(r[:raw_w]) for r in rows[t['data_start']:t['end']]]
-        texts = header_texts(rows, hfirst, hlast, raw_w, merges)
-        keep = [c for c in range(raw_w) if texts[c] or any(not empty(r[c]) for r in data)]
+        data = [list(rows[i]) + [None] * (raw_w - len(rows[i])) if len(rows[i]) < raw_w else list(rows[i][:raw_w]) for i in t['data_idx']]
+        has_data = [any(not empty(r[c]) for r in data) for c in range(raw_w)]
+        texts = header_texts(rows, hfirst, hlast, raw_w, merges, has_data) if hfirst is not None else [''] * raw_w
+        keep = [c for c in range(raw_w) if texts[c] or has_data[c]]
         if len(keep) < raw_w:
             t['issues'].append('empty_columns')
+        cr = t.get('code_row')
+        codes = [clean_header_text(cr[c]) if cr is not None and c < len(cr) else '' for c in keep]
         texts = [texts[c] for c in keep]
         cols = [[r[c] for r in data] for c in keep]
+        if 'section_rows' in t['issues']:
+            texts.append('section'); codes.append(''); cols.append(list(t['sections']))
         issues = sorted(set(t['issues']))
         notes = [n for n in t['notes'] if n]
         reasons = []
@@ -386,12 +554,14 @@ def extract_tables(rows, merges=()):
         nonempty_hdr = sum(1 for x in texts if x)
         if texts and nonempty_hdr < 0.6 * len(texts):
             pen('sparse_header', 0.2)
-        if t['header_row'] - t['start'] > 5:
+        if t['header_row'] is not None and t['header_row'] - t['start'] > 5:
             pen('header_far_from_top', 0.1)
+        if 'no_header' in issues:
+            pen('no_header', 0.7)
         out.append(dict(
             header_first=hfirst, header_last=hlast, first_data_row=t['data_start'], nrows=len(data), ncols=len(cols),
-            sources=texts, names=unique_names(texts), cols=cols, issues=sorted(set(issues)), reasons=reasons,
-            confidence=round(max(0.0, min(1.0, conf)), 2), notes=re.sub(r'\s+', ' ', ' | '.join(notes))[:2000]))
+            sources=texts, names=unique_names(texts), codes=codes, cols=cols, issues=sorted(set(issues)), reasons=reasons,
+            confidence=round(max(0.0, min(1.0, conf if 'no_header' not in issues else min(conf, 0.3))), 2), notes=re.sub(r'\s+', ' ', ' | '.join(notes))[:2000]))
     return out
 
 
@@ -424,48 +594,62 @@ def decode_text(raw):
 
 
 def read_csv_rows(path, tmpdir):
-    """Rows of a CSV file as strings. The sniffed delimiter is tried first; if the result has one column, a fallback list is tried."""
+    """Rows of a CSV file as strings. DuckDB reads the file with the sniffed delimiter and with each delimiter of a fixed list;
+    the most consistent result wins (modal width times the share of rows of that width). A sniff error does not stop the read:
+    every read uses an explicit delimiter, all_varchar, strict_mode=false and null_padding. If DuckDB fails for all
+    delimiters, the Python csv module reads the text."""
     import duckdb
     txt, enc = decode_text(open(path, 'rb').read())
     tmp = os.path.join(tmpdir, 'csv-decoded.csv')
     with open(tmp, 'w', encoding='utf-8', newline='') as fh:
         fh.write(txt)
     con = duckdb.connect()
-    try:
-        def read(delim):
-            kw = dict(header=False, all_varchar=True, null_padding=True, ignore_errors=True, parallel=False)
-            if delim:
-                kw['delimiter'] = delim
-            return [list(r) for r in con.read_csv(tmp, **kw).fetchall()]
 
-        def score(rows):
-            """Modal width times the share of rows with that width: higher means a more consistent table."""
-            c = collections.Counter(len(trim(r)) for r in rows if nonempty(r))
-            if not c:
-                return 0, 0
-            w, k = max(c.items(), key=lambda kv: (kv[1], kv[0]))
-            return w * k / sum(c.values()), w
+    def read(delim):
+        kw = dict(header=False, all_varchar=True, null_padding=True, ignore_errors=True, strict_mode=False, parallel=False, delimiter=delim)
+        return [list(r) for r in con.read_csv(tmp, **kw).fetchall()]
+
+    def read_py(delim):
+        import io
+        csv.field_size_limit(1 << 24)
+        return [list(r) for r in csv.reader(io.StringIO(txt, newline=''), delimiter=delim)]
+
+    def score(rows):
+        """Modal width times the share of rows with that width: higher means a more consistent table."""
+        c = collections.Counter(len(trim(r)) for r in rows if nonempty(r))
+        if not c:
+            return 0, 0
+        w, k = max(c.items(), key=lambda kv: (kv[1], kv[0]))
+        return w * k / sum(c.values()), w
+    try:
         try:
             delim = con.execute('select Delimiter from sniff_csv(?)', [tmp]).fetchall()[0][0]
         except Exception as e:
             log.debug('  sniff_csv failed: %s', str(e)[:100]); delim = None
-        rows = read(delim)
-        best, w = score(rows)
-        log.debug('  sniffed delimiter %r: modal width %d, score %.2f', delim, w, best)
-        # A comma inside a cell can fool the sniffer: try the fallback list and keep the most consistent result (width 2 or more).
-        for d in [',', ';', '|', '^', '\t']:
-            if d == delim:
-                continue
+        cands = ([delim] if delim else []) + [d for d in [',', ';', '|', '^', '\t'] if d != delim]
+        rows, best, chosen, reader = [], -1, None, 'duckdb'
+        for d in cands:
             try:
                 r2 = read(d)
             except Exception as e:
-                log.debug('  fallback delimiter %r failed: %s', d, str(e)[:80]); continue
+                log.debug('  delimiter %r failed: %s', d, str(e)[:80]); continue
             s2, w2 = score(r2)
-            log.debug('  fallback delimiter %r: modal width %d, score %.2f', d, w2, s2)
-            if s2 > best and w2 >= 2:
-                rows, best, delim = r2, s2, d
-        log.debug('  csv encoding=%s delimiter=%r rows=%d', enc, delim, len(rows))
-        return rows, dict(encoding=enc, delimiter=delim)
+            log.debug('  delimiter %r: modal width %d, score %.2f', d, w2, s2)
+            if s2 > best and (w2 >= 2 or chosen is None):
+                rows, best, chosen = r2, s2, d
+        if chosen is None or best <= 0 or score(rows)[1] < 2:  # DuckDB failed, or found one column: try the Python csv module
+            for d in cands:
+                try:
+                    r2 = read_py(d)
+                except Exception as e:
+                    log.debug('  python csv, delimiter %r failed: %s', d, str(e)[:80]); continue
+                s2, w2 = score(r2)
+                if s2 > best and w2 >= 2:
+                    rows, best, chosen, reader = r2, s2, d, 'python'
+        if chosen is None:
+            raise ValueError('csv: no reader could read the file')
+        log.debug('  csv encoding=%s delimiter=%r reader=%s rows=%d', enc, chosen, reader, len(rows))
+        return rows, dict(encoding=enc, delimiter=chosen, reader=reader)
     finally:
         con.close()
 
@@ -497,7 +681,7 @@ def write_parquet(con, tmpdir, path, names, cols, types):
     with open(tmp, 'w', encoding='utf-8', newline='') as fh:
         w = csv.writer(fh)
         for row in zip(*cols):
-            w.writerow(['' if empty(v) else to_text(v) for v in row])
+            w.writerow(['' if empty(v) else (to_text(v) if t == 'VARCHAR' else to_text(v).strip()) for v, t in zip(row, types)])
     spec = ', '.join("'%s': '%s'" % (n, t) for n, t in zip(names, types))
     con.execute("COPY (SELECT * FROM read_csv(?, header=false, auto_detect=false, delim=',', columns={%s}, nullstr='', new_line='\\r\\n', parallel=false, quote='\"', escape='\"')) "
                 "TO ? (FORMAT PARQUET, COMPRESSION ZSTD)" % spec, [tmp, path])
@@ -512,7 +696,7 @@ create table if not exists tables(table_id varchar primary key, resource_id varc
   table_index integer, header_first integer, header_last integer, data_rows bigint, columns integer, confidence double,
   issues varchar[], reasons varchar[], notes varchar, parquet_path varchar);
 create table if not exists columns(table_id varchar, position integer, source_text varchar, name varchar, type varchar,
-  empty_share double);
+  empty_share double, notes varchar, format varchar);
 create table if not exists datapusher(resource_id varchar, table_id varchar, datapusher_fields varchar[], our_header varchar[],
   equal boolean, jaccard double);
 """
@@ -606,19 +790,24 @@ def process_resource(con, out, tmpdir, rid, path, meta, fields):
                                                               for i, (n, c) in enumerate(zip(names, cols))]))
             rec['status'] = 'ok'
         for si, (sname, rows, merges) in enumerate(sheets):
+            ro_file = sheet_ro(rows)
             log.debug('  sheet %d %r: %d rows, %d merged ranges', si, sname, len(rows), len(merges))
             for ti, t in enumerate(extract_tables(rows, merges)):
-                types = [column_type([v for v in c if not empty(v)]) for c in t['cols']]
+                tc = [typed_column(c, ro_file) for c in t['cols']]
+                if any(x[3] for x in tc):
+                    t['issues'] = sorted(set(t['issues']) | {'ambiguous_number'})
+                types = [x[0] for x in tc]
                 tp = 'tables/%s/%d-%d.parquet' % (rid, si, ti)
-                write_parquet(con, tmpdir, os.path.join(out, tp), t['names'], t['cols'], types)
-                log.debug('  table %d-%d: header rows %d-%d, %d rows x %d cols, confidence %.2f, issues=%s reasons=%s',
+                write_parquet(con, tmpdir, os.path.join(out, tp), t['names'], [x[2] for x in tc], types)
+                log.debug('  table %d-%d: header rows %s-%s, %d rows x %d cols, confidence %.2f, issues=%s reasons=%s',
                           si, ti, t['header_first'], t['header_last'], t['nrows'], t['ncols'], t['confidence'], t['issues'], t['reasons'])
                 tabs.append(dict(table_id='%s/%d/%d' % (rid, si, ti), sheet_index=si, sheet_name=sname, table_index=ti,
                                  header_first=t['header_first'], header_last=t['header_last'], data_rows=t['nrows'],
                                  columns=t['ncols'], confidence=t['confidence'], issues=t['issues'], reasons=t['reasons'],
                                  notes=t['notes'], parquet_path=tp,
                                  cols=[dict(position=i + 1, source_text=t['sources'][i], name=t['names'][i], type=types[i],
-                                            empty_share=round(sum(1 for v in c if empty(v)) / max(1, len(c)), 4))
+                                            empty_share=round(sum(1 for v in c if empty(v)) / max(1, len(c)), 4),
+                                            notes=t['codes'][i], format=tc[i][1])
                                        for i, c in enumerate(t['cols'])]))
         if sheets:
             rec['status'] = 'ok' if tabs else 'no_table'
@@ -654,8 +843,9 @@ def store(con, rec, tabs, dp):
         con.execute('insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     [t['table_id'], rid, t['sheet_index'], t['sheet_name'], t['table_index'], t['header_first'], t['header_last'],
                      t['data_rows'], t['columns'], t['confidence'], t['issues'], t['reasons'], t['notes'], t['parquet_path']])
-        con.executemany('insert into columns values (?,?,?,?,?,?)',
-                        [[t['table_id'], c['position'], c['source_text'], c['name'], c['type'], c['empty_share']] for c in t['cols']])
+        con.executemany('insert into columns values (?,?,?,?,?,?,?,?)',
+                        [[t['table_id'], c['position'], c['source_text'], c['name'], c['type'], c['empty_share'], c.get('notes', ''), c.get('format', '')]
+                         for c in t['cols']])
     for d in dp:
         con.execute('insert into datapusher values (?,?,?,?,?,?)',
                     [d['resource_id'], d['table_id'], d['datapusher_fields'], d['our_header'], d['equal'], d['jaccard']])

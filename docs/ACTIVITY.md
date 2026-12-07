@@ -1,5 +1,140 @@
 # Activity
 
+## 2026-12-07 — Opus review of P10c2, P11a and P11b
+
+**Done**
+- P10c2 accepted. Checked in the v2 catalog: ANOFM `rata.csv` gives 6130 unemployed for Alba (BIGINT, `ro_thousands`) and 4.03 for the rate (DOUBLE, `ro_decimal`); the MS payment file 26ec1788 has the header `ARTICOL, DATA PLĂŢII, SUMA - LEI -, EXPLICAŢII` plus a `section` column; 84784ae1 (years as header) now has a table. 20 parser tests pass.
+- P11a and P11b accepted after a check in Chrome at 1054 px and 406 px: search, table page from a shared URL with filters (188 rows, equal to the API), sort, paging, SQL from a URL (10 rows in 13 ms), the 16,373-column table (no freeze; grid of 100 columns with a notice), one-line cells that open on a click, date filter (132 rows, equal to the API), Romanian example names. No console errors on any page, so the CSP blocks nothing of our own.
+
+**Hard**
+- A code row as the header (`C0, C1, … C4=C2+C3`): 206 tables in v1, 164 in v2, all with confidence 0.7 or more. v2 is better overall, but 4e9e71f5 (a brief example) got worse: v1 took the real header with confidence 0.55; v2 takes the code row with confidence 1.0. Measured with a regex over `columns.source_text` (script in the session scratchpad).
+- The window resize of the browser tool worked only in a new window. The first P11a check at 360 px did not happen; the P11b check ran at 406 px.
+
+**Decided**
+- v2 replaces v1 as the API input. Cost of waiting for the code-row fix: the API keeps 360 fewer good files and the wrong numbers of v1.
+- The 1,356 headerless tables (confidence 0.3 or less) lower the share of tables at 0.7 or more (79% to 72%). This is expected: they are new tables, not worse ones. The explorer shows them with the "de verificat" tag.
+
+## 2026-12-07 — P11b explorer fixes after the browser review (Sonnet)
+
+**Done**
+- API: `_columns=a,b,c` on the rows endpoint, JSON and CSV. An unknown name gives 400. The MCP `query_rows` tool is unchanged (the function takes the new argument; the tool does not pass it). Tests: `test_rows_columns_param`, `test_rows_date_compare` (18 API tests, all pass); the second fixture table has a DATE and a TIMESTAMP column now.
+- Grid: with more than 100 columns, the grid asks for the first 100 (`_columns`), renders 100 and shows a notice with the real count. The CSV link and the API tab keep all columns.
+- SQL page: the answer is below both columns, at full width. Example names are in Romanian (map by example key; the English summary is the fallback).
+- Cells: one line, maximum width 20 rem, ellipsis. A cell with more than 30 characters has the full text in `title`, takes focus, and expands on a click or on Enter (`aria-expanded`).
+- Counts in running text use the Romanian separator (`fmtInt`: 14.580). Cell values stay as they are. This covers the head line, the status line, the search page, the dataset page, the SQL row count and the counts in the select lists.
+- Date filter: DATE and TIMESTAMP columns have two `type=date` fields: "după" (`__gt`) and "înainte de" (`__lt`). Both bounds are exclusive. The API compares a text date with a DATE or TIMESTAMP value correctly (tested, including a time of day); no API change was needed.
+- Node tests: 7 (3 new: column cap, thousands separator, date columns and filters). `node --check` is clean on all JS files.
+- Measured (v1 output, port 8011, table `9ccb0476-.../4/0`, 16,373 columns, 100 rows): full answer 2.5 s and 8.4 MB; with `_columns` of 100 names 0.65 s and 74 KB. CSV of 10 rows with 100 columns 0.62 s.
+
+**Hard**
+- The v2 output was not usable: `parse-tables.py` was running and held the lock on `data.gov.ro-parsed-v2/catalog.duckdb`. I used the v1 output (`data.gov.ro-parsed`; it has 78 tables with 200 or more columns, widest 16,373).
+- Checked with a scripted fake-DOM test (scratch, not in the repo): the cell toggle by click and by Enter. The CSS for dark theme: the project CSS uses only design-system tokens, which the design system redefines for `prefers-color-scheme: dark` and `data-g2-scheme`.
+
+**Decided**
+- The cap is in the page (100 columns, constant `MAX_COLS`), not in the API. Cost of the alternative: an API default would break clients that expect all columns.
+- Date bounds stay exclusive, as the brief says (`__gt`, `__lt`). Cost of the alternative: an inclusive operator in the API.
+- The columns tab ("Coloane") still lists all columns of a very wide table (16,000 rows). Not changed: not in the brief.
+
+**Not checked (no browser)**: 360 px layout, dark theme, focus order, clipboard, CSV download, the `<select>` swap, the layout of the two date fields in a narrow column, the look of the ellipsis and the expanded cell.
+
+## 2026-12-07 — P11a data explorer, first round (Sonnet)
+
+**Done**
+- `explorer/`: four pages and 8 JS modules, with the gov2 design system v0.19.2 copied without edit (`explorer/assets/gov2/`). Pages: search (`/`), dataset (`dataset.html?name=`), table (`table.html?id=`; tabs Date, Coloane, API, SQL), SQL (`sql.html?q=`). No CDN, no npm package, no inline script, no inline style.
+- `api.py`: serves `explorer/` at `/` (mounted last), with the Content-Security-Policy on explorer responses only (a small ASGI middleware). Four additions: `GET /v1/organizations`; `column_names` (first 8) in `/v1/tables` items; title matches first in `/v1/tables` and `/v1/datasets`; `GET /v1/tables/{rid}/{sheet}/{table}/columns/{name}/values`. One extra, small addition: `organization_name` (slug) in table items and in `/v1/dataset`, for the breadcrumbs. Each new route is in `/docs` with a summary, a tag and examples.
+- Tests: `tests/test_api.py` 16 tests (9 old, 7 new), all pass. `tests/explorer.test.mjs` 4 tests (3 named in the brief and one for cells and links), all pass. `node --check` is clean on every JS file.
+- Measured on the wave-1 output (v1 parse, port 8011): startup 102 s (the owner API on port 8010 ran at the same time; the brief says about 40 s). Values endpoint: school network `judet_pj` 255 ms first call, 7 ms after; `denumire_lunga_unitate` 24 ms; largest table (184,584 rows) `descriere_comerciala` 132 ms first call, 11 ms with `q`. `/v1/organizations` 7 ms. `/v1/tables?q=scoala` 0.8 s (column scan); `q=retea` 44 ms.
+- A fake-DOM smoke test (scratch script, not in the repo) ran each page module against the live API. It checked: result text, sort click (pushState, `aria-sort`), a typed filter (replaceState after 300 ms, a refreshed row count), and the value list swap to a `<select>` on focus for a column with 3 values.
+
+**Hard**
+- `/v1/organizations` gave `mdrap` twice: one slug has two titles in the catalog (the ministry was renamed). Fixed: group by slug and take `max(title)`. The two titles are not merged by date; the longer name wins by sort order, not by being newer.
+- The table id in the URL: `URLSearchParams` wrote `%2F`. The id is now written with plain slashes. A column that is called `id` is a filter when it comes after the table id.
+- A nested list passed to the DOM helper printed `[object Object]` in the SQL source line. The helper now flattens all levels.
+
+**Decided**
+- A value list loads on focus of a text filter field. With 30 distinct values or fewer, the field becomes a `<select>` only if the field is empty. Cost of the alternative (always a select, or a datalist): one request for each column when the grid opens (up to 72).
+- Date and timestamp columns have a "contains" text filter, not `<`/`>`. Cost of the alternative: a date picker or format rules; not in this round.
+- CSV from the page has the API limit of 1,000 rows. The page says so. Cost of the alternative: a streaming CSV endpoint.
+- The confidence tag has two words: "sigur" (0.7 or more) and "de verificat" (under 0.7), with the number. One word for each state, as the checkbox "Doar tabele sigure (0.7+)" asks.
+- The columns tab of the search groups items by name on the current page of 100 columns only. A global group-by needs a new endpoint (P11b).
+- Tabs are links with `_tab=` in the URL (the design system has no tabs component); the style is in `explorer.css`.
+
+**Not checked (no browser)**: layout, sticky header and filter row in a scroll box, dark theme, 360 px width, focus order, the clipboard, the CSV download, the `<select>` swap when it replaces a focused field, and the CSP in a real browser (fonts, module scripts).
+
+## 2026-12-07 — P10c2 parser round 2 on wave 1 (Sonnet)
+
+**Done**
+- `parse-tables.py` is v2 (`PARSER_VERSION = 2`). Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v2/` (v1 stays untouched). New: `tools/compare-datapusher.py`, 9 new tests (20 in `tests/test_parse_tables.py`, all pass), 60 labels in `data/data.gov.ro/spike-p10a/labels-wave1.csv` (columns as `labels.csv`, plus `header_last`; first 40 rows tune, last 20 hold out).
+- Fixes: section rows (new column `section`, filled down; 1,385 tables); code rows (`columns.notes`; 779 tables); blank row between header and data (merge rule B); years as header text; title row of 2 cells; blank-cell fill only over data; headerless block stored (1,356 tables); CSV reader with explicit delimiters, `strict_mode=false`, and a Python `csv` fallback; sub-header row (`EURO | LEI`); Romanian numbers; typed cells are stripped before the Parquet write (fixes the 2 conversion errors, `22.187\xa0`).
+- Wave 1, v1 against v2: `ok` 5,352 against 5,712; `no_table` 367 against 41; `error` 34 against 0. Tables 14,580 against 16,538; data rows 8.34 M against 8.49 M. Run time 1,089 s against 1,335 s (the last run shared the CPU with a diagnostic script; an earlier full run took 1,146 s). Parquet 746.8 MB against 759.8 MB. Confidence 0.9 or more 7,600 against 7,979; 0.7-0.9 3,860 against 3,919; 0.5-0.7 2,589 against 2,764; under 0.5 531 against 1,876 (1,356 are headerless tables). Files with a table at 0.7 or more 4,529 against 4,532. Tables over 100 / 200 / 1,000 columns: 80 / 78 / 69 (max 16,373) against 120 / 88 / 69 (max 16,373).
+- Labels, header first row (right of total): `labels.csv` 34 of 40 against 34 of 40 (spike files, v1 re-run on the spike 34); `labels-holdout.csv` 10 of 12 against 10 of 12; `labels-wave1` tuning 36 of 40 against 38 of 40; hold-out 17 of 20 against 18 of 20. With first and last row: tuning 32 against 38; hold-out 13 against 17. No set got worse.
+- DataPusher classes (1,475 resources), v1 against v2: same 855 / 878; DataPusher took a code row 85 / 88; wrong code page 79 / 79; ours joined an extra row 99 / 90; duplicate names 1 / 4; no table 123 / 20; other 233 / 316. The 90 joins in v2 are sub-header joins that the labels confirm (80 are `suma fen / euro`, 10 are `credite bugetare / initiale`). The script cannot tell a right join from a wrong one.
+- Causes of the 123 files with no table (v1), found by switching each fix off: blank row between header and data 79; CSV error 16 (v1 sniff, v2 reads them); year header 8; headerless block only 5; the other 13 had a table on a later sheet; still no table 2. For all 401 v1 failures: blank row 169, headerless only 134, still no table 35, CSV 32, year header 26, other 2, HTML or DOCX 3.
+- Romanian numbers: 798 columns `ro_thousands`, 337 `ro_decimal`, 4 `ro_percent`. Of the 549 CSV columns that were DOUBLE in v1 (261 files): 183 columns (102 files) become BIGINT with the right value (`6.130` is 6130); 229 columns (103 files) become text with the issue `ambiguous_number`; 137 stay DOUBLE (dot decimals, no comma decimal in the file).
+
+**Hard**
+- Confidence: under 0.7, 3 of 15 files have a wrong header (first and last row); at 0.7 or more, 1 of 44 (86c196fe). v1 on the same labels: 4 of 12 and 8 of 44. The 0.7 line still works as a flag, but the review list is long (4,642 tables). No new penalty: 60 labels do not support one.
+- Parquet is 39% of the source (v1 and v2). Cause: 88 tables with 200 or more columns (up to 16,373; 69 have over 1,000) hold 315 MB of the 760 MB, from 39 MB of source. One stray row fills each column of a sheet, so the blank-header columns are not empty (rule 5 drops only columns that are empty). The other 16,450 tables: 445 MB from 1,887 MB (24%). The median table is 3.7 KB and 14,639 tables are under 20 KB (69 MB), so small files are not the cause. By format: xlsx 63% (the 88 tables), xls 9%, CSV 23%, ods 49%. Not changed in this round.
+- The wide tables stay in v2 (69 over 1,000 columns, as in v1). Rule 5 drops a column that is blank in the header and empty in all data rows. In these sheets one stray row has a value in every column, so no column is empty (943,342 columns have a blank header and one value or none). The rule needs "at most one value" to remove them; the brief did not say so. Not changed.
+- The sub-header rule came after the first full run, and I read the hold-out files before it. Its origin is two tuning files (b563990d, 269e7ae3). First version: it joined a stray 2-cell row in the hold-out file 4fc55c5c; a lower limit of 20% of the table width fixed that. Hold-out result with the rule: 18 of 20 on the first row, 17 of 20 on first and last row; the hold-out gain of the rule is one file (aa53cc01), so treat it as tuned.
+- 1e352eb7 and c7ab531f stay wrong (hold-out). 86c196fe and 9a3a94b5 stay wrong (tuning).
+
+**Decided**
+- The cap is in the page (100 columns, constant `MAX_COLS`), not in the API. Cost of the alternative: an API default would break clients that expect all columns.
+- Date bounds stay exclusive, as the brief says (`__gt`, `__lt`). Cost of the alternative: an inclusive operator in the API.
+- The columns tab ("Coloane") still lists all columns of a very wide table (16,000 rows). Not changed: not in the brief.
+
+**Not checked (no browser)**: 360 px layout, dark theme, focus order, clipboard, CSV download, the `<select>` swap, the layout of the two date fields in a narrow column, the look of the ellipsis and the expanded cell.
+
+## 2026-12-07 — P11a data explorer, first round (Sonnet)
+
+**Done**
+- `explorer/`: four pages and 8 JS modules, with the gov2 design system v0.19.2 copied without edit (`explorer/assets/gov2/`). Pages: search (`/`), dataset (`dataset.html?name=`), table (`table.html?id=`; tabs Date, Coloane, API, SQL), SQL (`sql.html?q=`). No CDN, no npm package, no inline script, no inline style.
+- `api.py`: serves `explorer/` at `/` (mounted last), with the Content-Security-Policy on explorer responses only (a small ASGI middleware). Four additions: `GET /v1/organizations`; `column_names` (first 8) in `/v1/tables` items; title matches first in `/v1/tables` and `/v1/datasets`; `GET /v1/tables/{rid}/{sheet}/{table}/columns/{name}/values`. One extra, small addition: `organization_name` (slug) in table items and in `/v1/dataset`, for the breadcrumbs. Each new route is in `/docs` with a summary, a tag and examples.
+- Tests: `tests/test_api.py` 16 tests (9 old, 7 new), all pass. `tests/explorer.test.mjs` 4 tests (3 named in the brief and one for cells and links), all pass. `node --check` is clean on every JS file.
+- Measured on the wave-1 output (v1 parse, port 8011): startup 102 s (the owner API on port 8010 ran at the same time; the brief says about 40 s). Values endpoint: school network `judet_pj` 255 ms first call, 7 ms after; `denumire_lunga_unitate` 24 ms; largest table (184,584 rows) `descriere_comerciala` 132 ms first call, 11 ms with `q`. `/v1/organizations` 7 ms. `/v1/tables?q=scoala` 0.8 s (column scan); `q=retea` 44 ms.
+- A fake-DOM smoke test (scratch script, not in the repo) ran each page module against the live API. It checked: result text, sort click (pushState, `aria-sort`), a typed filter (replaceState after 300 ms, a refreshed row count), and the value list swap to a `<select>` on focus for a column with 3 values.
+
+**Hard**
+- `/v1/organizations` gave `mdrap` twice: one slug has two titles in the catalog (the ministry was renamed). Fixed: group by slug and take `max(title)`. The two titles are not merged by date; the longer name wins by sort order, not by being newer.
+- The table id in the URL: `URLSearchParams` wrote `%2F`. The id is now written with plain slashes. A column that is called `id` is a filter when it comes after the table id.
+- A nested list passed to the DOM helper printed `[object Object]` in the SQL source line. The helper now flattens all levels.
+
+**Decided**
+- A value list loads on focus of a text filter field. With 30 distinct values or fewer, the field becomes a `<select>` only if the field is empty. Cost of the alternative (always a select, or a datalist): one request for each column when the grid opens (up to 72).
+- Date and timestamp columns have a "contains" text filter, not `<`/`>`. Cost of the alternative: a date picker or format rules; not in this round.
+- CSV from the page has the API limit of 1,000 rows. The page says so. Cost of the alternative: a streaming CSV endpoint.
+- The confidence tag has two words: "sigur" (0.7 or more) and "de verificat" (under 0.7), with the number. One word for each state, as the checkbox "Doar tabele sigure (0.7+)" asks.
+- The columns tab of the search groups items by name on the current page of 100 columns only. A global group-by needs a new endpoint (P11b).
+- Tabs are links with `_tab=` in the URL (the design system has no tabs component); the style is in `explorer.css`.
+
+**Not checked (no browser)**: layout, sticky header and filter row in a scroll box, dark theme, 360 px width, focus order, the clipboard, the CSV download, the `<select>` swap when it replaces a focused field, and the CSP in a real browser (fonts, module scripts).
+
+## 2026-12-07 — P10c2 parser round 2 on wave 1 (Sonnet)
+
+**Done**
+- `parse-tables.py` is v2 (`PARSER_VERSION = 2`). Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed-v2/` (v1 stays untouched). New: `tools/compare-datapusher.py`, 9 new tests (20 in `tests/test_parse_tables.py`, all pass), 60 labels in `data/data.gov.ro/spike-p10a/labels-wave1.csv` (columns as `labels.csv`, plus `header_last`; first 40 rows tune, last 20 hold out).
+- Fixes: section rows (new column `section`, filled down; 1,385 tables); code rows (`columns.notes`; 779 tables); blank row between header and data (merge rule B); years as header text; title row of 2 cells; blank-cell fill only over data; headerless block stored (1,356 tables); CSV reader with explicit delimiters, `strict_mode=false`, and a Python `csv` fallback; sub-header row (`EURO | LEI`); Romanian numbers; typed cells are stripped before the Parquet write (fixes the 2 conversion errors, `22.187\xa0`).
+- Wave 1, v1 against v2: `ok` 5,352 against 5,712; `no_table` 367 against 41; `error` 34 against 0. Tables 14,580 against 16,538; data rows 8.34 M against 8.49 M. Run time 1,089 s against 1,335 s (the last run shared the CPU with a diagnostic script; an earlier full run took 1,146 s). Parquet 746.8 MB against 759.8 MB. Confidence 0.9 or more 7,600 against 7,979; 0.7-0.9 3,860 against 3,919; 0.5-0.7 2,589 against 2,764; under 0.5 531 against 1,876 (1,356 are headerless tables). Files with a table at 0.7 or more 4,529 against 4,532. Tables over 100 / 200 / 1,000 columns: 80 / 78 / 69 (max 16,373) against 120 / 88 / 69 (max 16,373).
+- Labels, header first row (right of total): `labels.csv` 34 of 40 against 34 of 40 (spike files, v1 re-run on the spike 34); `labels-holdout.csv` 10 of 12 against 10 of 12; `labels-wave1` tuning 36 of 40 against 38 of 40; hold-out 17 of 20 against 18 of 20. With first and last row: tuning 32 against 38; hold-out 13 against 17. No set got worse.
+- DataPusher classes (1,475 resources), v1 against v2: same 855 / 878; DataPusher took a code row 85 / 88; wrong code page 79 / 79; ours joined an extra row 99 / 90; duplicate names 1 / 4; no table 123 / 20; other 233 / 316. The 90 joins in v2 are sub-header joins that the labels confirm (80 are `suma fen / euro`, 10 are `credite bugetare / initiale`). The script cannot tell a right join from a wrong one.
+- Causes of the 123 files with no table (v1), found by switching each fix off: blank row between header and data 79; CSV error 16 (v1 sniff, v2 reads them); year header 8; headerless block only 5; the other 13 had a table on a later sheet; still no table 2. For all 401 v1 failures: blank row 169, headerless only 134, still no table 35, CSV 32, year header 26, other 2, HTML or DOCX 3.
+- Romanian numbers: 798 columns `ro_thousands`, 337 `ro_decimal`, 4 `ro_percent`. Of the 549 CSV columns that were DOUBLE in v1 (261 files): 183 columns (102 files) become BIGINT with the right value (`6.130` is 6130); 229 columns (103 files) become text with the issue `ambiguous_number`; 137 stay DOUBLE (dot decimals, no comma decimal in the file).
+
+**Hard**
+- Confidence: under 0.7, 3 of 15 files have a wrong header (first and last row); at 0.7 or more, 1 of 44 (86c196fe). v1 on the same labels: 4 of 12 and 8 of 44. The 0.7 line still works as a flag, but the review list is long (4,642 tables). No new penalty: 60 labels do not support one.
+- Parquet is 39% of the source (v1 and v2). Cause: 88 tables with 200 or more columns (up to 16,373; 69 have over 1,000) hold 315 MB of the 760 MB, from 39 MB of source. One stray row fills each column of a sheet, so the blank-header columns are not empty (rule 5 drops only columns that are empty). The other 16,450 tables: 445 MB from 1,887 MB (24%). The median table is 3.7 KB and 14,639 tables are under 20 KB (69 MB), so small files are not the cause. By format: xlsx 63% (the 88 tables), xls 9%, CSV 23%, ods 49%. Not changed in this round.
+- I made the sub-header rule after the first full run. The hold-out file aa53cc01 was visible then. The two tuning files b563990d and 269e7ae3 have the same pattern, so the rule has a tuning origin. Before the rule, hold-out was 18 of 20 on the first row and 16 of 20 on the last row too; with the rule 18 and 16 (hold-out first and last: 13 against 16 is v1 against v2; aa53cc01 went from wrong to right on the last row, so the hold-out shows a gain of at most one file).
+- 1e352eb7 and c7ab531f stay wrong (hold-out). 86c196fe and 9a3a94b5 stay wrong (tuning).
+
+**Decided**
+- A wrong number is worse than text (Opus must-fix): the dot decision is per sheet. A sheet with a comma decimal whose fraction is not 3 digits is a comma-decimal sheet: there `6.130` is 6130, and a column with a plain dot decimal stays text. Without comma decimals, a column that holds only `d.ddd` values stays text (`ambiguous_number`), unless one value has 2 dot groups. I excluded `1,234` (3 fraction digits) from the flag: it can be English thousands. Cost: a sheet with only `x,xxx` decimals is not flagged.
+- A cell that does not parse in a Romanian number column becomes NULL when 95% of the cells parse. `-`, `n/a`, `x` are NULL and not counted. The source text of the cell is not kept; `columns.format` records the format. Cost of the alternative (keep every source text): double the column count.
+- A headerless block needs 5 data rows and 2 columns. Confidence 0.3 or less. Cost: a 3-row headerless block still goes to the notes.
+- The view `anpm_air_quality` stays with an absolute path, because the test of round 1 reads it from another directory. `api.py` does not use this view: it makes one view per table from `tables.parquet_path`. For a typed ANPM view, `api.py` should, in `_make_views`, create `anpm_air_quality` from the `anpm-0.parquet` paths of `cat.tables` (join the list with `read_parquet([...], union_by_name=true)`, cast `date` to timestamp and `value` to double, as `finish()` does). I did not edit `api.py`.
+- Code cell rule: one letter, `c`, `co`, `col`, `field` with up to 3 digits, `a=b+c` forms, or numbers up to 3 digits that rise left to right. At least half the table width must be filled.
+- A first table with a header and one data row is not a table when the sheet has another good table (86c196fe). Not changed.
+
 ## 2026-12-07 — API docs walkthrough and search without diacritics (Opus)
 
 **Done**

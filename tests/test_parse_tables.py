@@ -182,6 +182,117 @@ class TestParseTables(unittest.TestCase):
         s3 = pt.run(files, cat, out)
         self.assertEqual(s3.get('ok'), 1)
 
+    # ------------------------------------------------------------ round 2
+    def test_section_row_not_joined_to_header(self):
+        rows = [['articol', 'suma', 'data'], ['cheltuieli de personal'], ['salarii', 100, '2025-01-01'], ['sporuri', 200, '2025-01-02'],
+                ['bunuri si servicii'], ['utilitati', 300, '2025-01-03'], ['chirii', 400, '2025-01-04']]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'], ['articol', 'suma', 'data', 'section'])
+        self.assertEqual(t['nrows'], 4)
+        self.assertEqual(t['cols'][3], ['cheltuieli de personal'] * 2 + ['bunuri si servicii'] * 2)
+        self.assertIn('section_rows', t['issues'])
+        self.assertNotIn('multi_row_header', t['issues'])
+
+    def test_code_row_dropped(self):
+        rows = [['Judet', 'Populatie', 'Suprafata', 'Total'], ['c0', 'c1', 'c2', 'c4=c2+c3']] + data_rows(4)
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'], HDR[:3] + ['Total'])
+        self.assertEqual(t['nrows'], 4)
+        self.assertEqual(t['codes'], ['c0', 'c1', 'c2', 'c4=c2+c3'])
+        self.assertIn('code_row', t['issues'])
+        rows = [HDR, [1, 2, 3, 4]] + data_rows(4)
+        self.assertEqual(pt.extract_tables(rows)[0]['codes'], ['1', '2', '3', '4'])
+
+    def test_year_header_row_found(self):
+        rows = [['Titlu'], [], ['Datoria', 2019, 2020.0, 2021.0, '2022'], [], ['total', 1.5, 2.5, 3.5, 4.5], ['pib', 0.1, 0.2, 0.3, 0.4],
+                ['alta', 5.5, 6.5, 7.5, 8.5]]
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'], ['Datoria', '2019', '2020', '2021', '2022'])
+        self.assertEqual(t['nrows'], 3)
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_csv_sniff_failure_falls_back(self):
+        p = os.path.join(self.tmp, 'f.csv')
+        # ragged rows, a quote inside a field, a one-column preface: the DuckDB sniffer cannot find a dialect
+        lines = ['Raport "special', 'a;b;c', 'x;"y;1', 'Judet;Populatie;Suprafata'] + ['Alba;%d;%d,5' % (i, i) for i in range(6)] + ['Arad;1;2;3;4;5']
+        open(p, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+        rows, info = pt.read_csv_rows(p, self.tmp)
+        self.assertGreaterEqual(len(rows), 10)
+        self.assertEqual(info['delimiter'], ';')
+        import unittest.mock as mock
+        p2 = os.path.join(self.tmp, 'g.csv')
+        open(p2, 'w', encoding='utf-8').write('A;B\n1;2\n3;4\n')
+
+        class Boom:
+            def __getattr__(self, n):
+                raise duckdb.Error('boom')
+            def close(self):
+                pass
+        with mock.patch.object(duckdb, 'connect', lambda *a, **k: Boom()):
+            rows, info = pt.read_csv_rows(p2, self.tmp)
+        self.assertEqual((rows, info['reader']), ([['A', 'B'], ['1', '2'], ['3', '4']], 'python'))
+
+    def test_blank_header_fill_only_over_data(self):
+        rows = [['Judet', 'Populatie', None, None, 'Cod'], [None, 'urban', 'rural', None, None]] + \
+               [['Alba', 10 * i, 5 + i, None, 'x%d' % i] for i in range(1, 5)]
+        merges = [((0, 1), (0, 3))]
+        hd = pt.header_texts(rows, 0, 1, 5, merges, [True, True, True, False, True])
+        self.assertEqual(hd, ['Judet', 'Populatie / urban', 'Populatie / rural', '', 'Cod'])
+        (t,) = pt.extract_tables(rows, merges)
+        self.assertEqual(len(t['sources']), 4)
+        self.assertEqual(len(set(t['names'])), 4)
+
+    def test_title_row_with_two_cells_not_header(self):
+        rows = [['anexa 3/13/01', 'mii lei'], ['Judet', 'Populatie', 'Suprafata', 'Cod']] + data_rows(4)
+        (t,) = pt.extract_tables(rows)
+        self.assertEqual(t['sources'], HDR)
+        self.assertEqual(t['header_first'], 1)
+
+    def test_headerless_block_stored(self):
+        rows = [HDR] + data_rows(4) + [[]] + [['Beta', 5 * i, 'y%d' % i] for i in range(1, 8)]
+        ts = pt.extract_tables(rows)
+        self.assertEqual(len(ts), 2)
+        self.assertIsNone(ts[1]['header_first'])
+        self.assertIn('no_header', ts[1]['issues'])
+        self.assertLessEqual(ts[1]['confidence'], 0.3)
+        self.assertEqual(ts[1]['names'], ['col_1', 'col_2', 'col_3'])
+        self.assertEqual(ts[1]['nrows'], 7)
+
+    def test_romanian_numbers_typed(self):
+        t, fmt, cells, amb = pt.typed_column(['1.234,56', '12,5', ' 7 ', '1.000.000,5', None])
+        self.assertEqual((t, fmt, amb), ('DOUBLE', 'ro_decimal', False))
+        self.assertEqual(cells[:4], [1234.56, 12.5, 7.0, 1000000.5])
+        t, fmt, cells, _ = pt.typed_column(['12,5%', '3%', '40,25%'])
+        self.assertEqual((t, fmt, cells), ('DOUBLE', 'ro_percent', [12.5, 3.0, 40.25]))
+        t, fmt, cells, _ = pt.typed_column(['12,5', 'abc', 'def', 'ghi'] + ['1,5'] * 4)
+        self.assertEqual((t, fmt), ('VARCHAR', ''))   # under 95% parse: text
+        self.assertEqual(pt.typed_column(['0123', '12,5'])[0], 'VARCHAR')
+
+    @unittest.skipUnless(duckdb, 'duckdb missing')
+    def test_dot_thousands_not_decimal(self):
+        files = os.path.join(self.tmp, 'files')
+        d = os.path.join(files, 'r1'); os.makedirs(d)
+        lines = ['Judet ; Numar total someri ; Femei ; Rata ; Rata femei'] + \
+                ['ALBA ; 6.130 ; 3.013 ; 4,03 ; 4,48', 'ARAD ; 5.210 ; 2.100 ; 3,10 ; 3,50', 'ARGES ; 9.999 ; 4.444 ; 5,00 ; 5,50']
+        open(os.path.join(d, 'rata.csv'), 'w').write('\n'.join(lines) + '\n')
+        d2 = os.path.join(files, 'r2'); os.makedirs(d2)   # no comma decimals: 6.130 is ambiguous, stays text
+        open(os.path.join(d2, 'f.csv'), 'w').write('Judet,Numar,Alt\nALBA,6.130,1.5\nARAD,5.210,2.5\nARGES,9.999,3.5\n')
+        cat = os.path.join(self.tmp, 'cat.jsonl'); open(cat, 'w').write('')
+        out = os.path.join(self.tmp, 'out')
+        pt.run(files, cat, out)
+        con = duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True)
+        got = con.execute("select name, type, format from columns where table_id='r1/0/0' order by position").fetchall()
+        self.assertEqual(got[1:], [('numar_total_someri', 'BIGINT', 'ro_thousands'), ('femei', 'BIGINT', 'ro_thousands'),
+                                   ('rata', 'DOUBLE', 'ro_decimal'), ('rata_femei', 'DOUBLE', 'ro_decimal')])
+        pq = os.path.join(out, con.execute("select parquet_path from tables where table_id='r1/0/0'").fetchone()[0])
+        self.assertEqual(con.execute("select numar_total_someri, rata from read_parquet('%s') where trim(judet)='ALBA'" % pq).fetchall(), [(6130, 4.03)])
+        got = con.execute("select name, type from columns where table_id='r2/0/0' order by position").fetchall()
+        self.assertEqual(got[1], ('numar', 'VARCHAR'))
+        self.assertEqual(got[2], ('alt', 'DOUBLE'))
+        self.assertIn('ambiguous_number', con.execute("select issues from tables where table_id='r2/0/0'").fetchone()[0])
+        t, _, _, amb = pt.typed_column(['1.234.567', '6.130'])
+        self.assertEqual((t, amb), ('BIGINT', False))
+
 
 if __name__ == '__main__':
     unittest.main()
