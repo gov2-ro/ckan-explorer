@@ -36,17 +36,24 @@
   .grid-wrap thead { position: sticky; top: 0; z-index: 2; }
   .grid-wrap thead th, .grid-wrap thead td { background: rgb(var(--g2-color-surface-sunken, 240 240 240)); }
   .grid-wrap th { min-width: 8rem; vertical-align: bottom; }
-  .grid-wrap td { max-width: 28rem; overflow-wrap: anywhere; }
+  .grid-wrap td { max-width: 20rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid-wrap td.long { cursor: pointer; }
+  .grid-wrap td.long:focus-visible { outline: 3px solid rgb(var(--g2-color-focus, 255 221 0)); outline-offset: -3px; }
+  .grid-wrap td.expanded { white-space: normal; overflow-wrap: anywhere; min-width: 20rem; }
   .sort-btn { all: unset; cursor: pointer; font: inherit; font-weight: 600; color: inherit; display: inline-flex; gap: var(--g2-space-1); text-align: left; }
   .sort-btn:hover { text-decoration: underline; }
   .sort-btn:focus-visible { outline: 3px solid rgb(var(--g2-color-focus, 255 221 0)); }
   th[aria-sort="ascending"] .sort-btn::after { content: "▲"; }
   th[aria-sort="descending"] .sort-btn::after { content: "▼"; }
-  .filter-row td { padding: var(--g2-space-1); }
+  .grid-wrap .filter-row td { padding: var(--g2-space-1); overflow: visible; max-width: none; text-overflow: clip; }
   .filter { display: flex; gap: var(--g2-space-1); }
   .filter .g2-input { min-height: 36px; width: 100%; font-size: var(--g2-font-size-meta); padding-block: 2px; }
+  .filter-date { flex-direction: column; }
+  .date-pair { display: flex; gap: var(--g2-space-1); align-items: center; font-size: var(--g2-font-size-meta); }
+  .date-pair span { flex: none; width: 4.5rem; }
   .filter .g2-input.op { width: 6.5rem; flex: none; }
 
+  #answer { margin-top: var(--g2-space-5); min-width: 0; }
   .sql-layout { display: grid; gap: var(--g2-space-6); grid-template-columns: minmax(0, 1fr); }
   @media (min-width: 60em) { .sql-layout { grid-template-columns: minmax(0, 1fr) 18rem; } }
   .sql-text { width: 100%; box-sizing: border-box; font-family: var(--g2-font-mono); font-size: var(--g2-font-size-meta); padding: var(--g2-space-2); border: 2px solid rgb(var(--g2-color-control-border, 80 80 80)); background: rgb(var(--g2-color-control-bg, 255 255 255)); color: inherit; }

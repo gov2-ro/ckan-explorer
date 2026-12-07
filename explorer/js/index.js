@@ -1,5 +1,5 @@
 import { el, clear, getJson, showError, navLink, debounce } from './dom.js';
-import { parseSearchQuery, buildSearchQuery, confidenceInfo, plural } from './state.js';
+import { parseSearchQuery, buildSearchQuery, confidenceInfo, plural, fmtInt } from './state.js';
 
 const PER_PAGE = 20;
 const $ = (id) => document.getElementById(id);
@@ -46,7 +46,7 @@ function tableCard(t) {
   return el('li', { class: 'card' },
     el('h3', { class: 'g2-heading-item' }, el('a', { class: 'g2-link-title', href: `/table.html?id=${t.table_id}`, text: t.dataset || t.table_id })),
     el('p', { class: 'g2-text-meta' }, t.organization || '', ' · ', t.sheet_name || `foaia ${t.sheet_index + 1}`),
-    el('p', { class: 'g2-text-meta' }, `${t.rows} rânduri × ${t.columns} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${t.confidence.toFixed(2)})` })),
+    el('p', { class: 'g2-text-meta' }, `${fmtInt(t.rows)} rânduri × ${fmtInt(t.columns)} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${t.confidence.toFixed(2)})` })),
     t.column_names && t.column_names.length ? el('p', { class: 'colnames g2-mono', text: t.column_names.join(', ') + (t.columns > t.column_names.length ? ', …' : '') }) : null);
 }
 
@@ -88,7 +88,7 @@ async function search() {
   try { r = await getJson(path); } catch (e) { if (mine === seq) showError(out, e); return; }
   if (mine !== seq) return;
   const per = s.tab === 'coloane' ? 100 : PER_PAGE;
-  const head = [el('p', { class: 'g2-text-meta', text: `${r.total} rezultate` })];
+  const head = [el('p', { class: 'g2-text-meta', text: `${fmtInt(r.total)} rezultate` })];
   if (s.col && s.tab === 'tabele') head.push(el('p', null, 'Coloana: ', el('span', { class: 'g2-mono', text: s.col }), ' ', navLink({ href: url(Object.assign({}, s, { col: '' })) }, 'șterge', () => go({ col: '', offset: 0 }))));
   if (s.tab === 'coloane') head.push(el('p', { class: 'g2-text-meta', text: 'Filtrele de organizație și de încredere nu se aplică la coloane. Coloanele sunt grupate după nume, pe pagina curentă.' }));
   if (!r.items.length) { clear(out, head, el('p', { text: 'Niciun rezultat.' })); return; }
@@ -115,7 +115,7 @@ async function home() {
   try {
     const [h, o] = await Promise.all([getJson('/v1/health'), getJson('/v1/organizations')]);
     clear(out,
-      el('p', { class: 'g2-heading-section', text: `${h.tables} tabele din ${h.datasets} seturi de date` }),
+      el('p', { class: 'g2-heading-section', text: `${fmtInt(h.tables)} tabele din ${fmtInt(h.datasets)} seturi de date` }),
       el('p', { class: 'g2-text-meta', text: `${h.resources_ok} fișiere citite din ${h.resources}. Ultima citire: ${String(h.parsed_at).slice(0, 10)}.` }),
       el('h2', { class: 'g2-heading-item', text: 'Organizațiile cu cele mai multe tabele' }),
       el('ul', { class: 'plain orgs' }, o.items.slice(0, 12).map((x) => el('li', null,

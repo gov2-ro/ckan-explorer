@@ -391,8 +391,9 @@ class Api:
         out.update({'issues': t['issues'], 'reasons': t['reasons'], 'notes': t['notes'], 'column_list': cols})
         return out
 
-    def rows(self, table_id, params, sort=None, limit=100, offset=0):
-        """params: list of (key, value) filter pairs; key is col, col__gt, col__lt or col__contains."""
+    def rows(self, table_id, params, sort=None, limit=100, offset=0, columns=None):
+        """params: list of (key, value) filter pairs; key is col, col__gt, col__lt or col__contains.
+        columns: names to return (all if None); an unknown name gives 400."""
         t = self.table_row(table_id)
         cols = {c['name']: c['type'] for c in self.cat('select name, type from cat.columns where table_id=?', [table_id])}
         if not 1 <= limit <= SQL_ROWS or offset < 0:
@@ -416,6 +417,12 @@ class Api:
                 raise ApiError(400, 'bad value %r for %s column %s' % (val, cols[col], col))
             w.append('%s %s ?' % (qid(col), OPS.get(op, '=')))
             p.append(v)
+        select = '*'
+        if columns:
+            bad = [c for c in columns if c not in cols]
+            if bad:
+                raise ApiError(400, 'unknown column in _columns: %s' % bad[0])
+            select = ', '.join(qid(c) for c in columns)
         order = ''
         if sort:
             parts = []
@@ -428,7 +435,7 @@ class Api:
         view = view_name(table_id)
         where = ' where ' + ' and '.join(w) if w else ''
         total = self.run('select count(*) from %s%s' % (view, where), p)[1][0][0]
-        names, rows, _ = self.run('select * from %s%s%s limit ? offset ?' % (view, where, order), p + [limit, offset])
+        names, rows, _ = self.run('select %s from %s%s%s limit ? offset ?' % (select, view, where, order), p + [limit, offset])
         return {'table_id': table_id, 'total': total, 'limit': limit, 'offset': offset, 'columns': names, 'rows': rows, 'source': self.source(t)}
 
     def run_sql(self, sql):
@@ -634,14 +641,16 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
                                                    name=('Schools: by name', 'denumire_lunga_unitate'))),
              limit: int = Query(100, alias='_limit', description='Rows per page, 1000 or less.'),
              offset: int = Query(0, alias='_offset'),
-             fmt: str = Query('json', alias='_format', pattern='^(json|csv)$')):
+             fmt: str = Query('json', alias='_format', pattern='^(json|csv)$'),
+             columns: str = Query(None, alias='_columns', description='Comma-separated column names to return. Default: all columns.',
+                                  openapi_examples=ex(none=('All columns', ''), some=('Schools: three columns', 'judet_pj,denumire_lunga_unitate,mediu_loc_unitate')))):
         """Filters are extra query parameters, so the form below cannot show them. Type them in the URL:
-        `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`. Example:
+        `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`. `_columns=a,b,c` returns only these columns (a table can have thousands). Example:
         `/v1/tables/34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0/rows?judet=Cluj&valoare_estimata_procedura__gt=1000000&_sort=-valoare_estimata_procedura`.
         The column names are in the table description."""
         sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
-        out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset)
+        out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None)
         if fmt == 'json':
             return out
         buf = io.StringIO()

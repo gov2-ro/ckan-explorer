@@ -1,5 +1,6 @@
 # Releases
 
+- v0.26.0 — 2026-12-07 — P11b explorer fixes: grid caps very wide tables at 100 columns (API `_columns`), one-line cells that open on click, full-width SQL answer, Romanian example names and counts, date filters.
 - v0.25.0 — 2026-12-07 — P11a data explorer at `/`: search, dataset, table grid with filters and sort, SQL page; API: organizations, column values, column names in search, title matches first. P11b brief from the browser review.
 - v0.24.0 — 2026-12-07 — P11 design: a data explorer over the API (search, dataset, table grid, SQL), and the P11a brief.
 - v0.23.0 — 2026-12-07 — API `/docs`: a walkthrough from search to cell values with live links, examples in every form, 4 SQL examples; search ignores diacritics.

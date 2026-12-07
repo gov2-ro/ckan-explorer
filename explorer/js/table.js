@@ -1,15 +1,16 @@
 import { el, clear, getJson, showError, navLink, debounce, copyText } from './dom.js';
 import {
-  PAGE_SIZE, parseTableQuery, buildTableQuery, rowsUrl, columnKind, fmtCell, safeHttps,
+  PAGE_SIZE, MAX_COLS, columnsParam, fmtInt, parseTableQuery, buildTableQuery, rowsUrl, columnKind, fmtCell, safeHttps,
   confidenceInfo, issueText, citation,
 } from './state.js';
 import { addRecent } from './recent.js';
+import { cellNode } from './grid.js';
 
 const $ = (id) => document.getElementById(id);
 const TAB_LABEL = [['date', 'Date'], ['coloane', 'Coloane'], ['api', 'API'], ['sql', 'SQL']];
 const MAX_SELECT = 30;                     // a value list of this size or smaller becomes a <select>
 let st = parseTableQuery(location.search);
-let meta = null, resource = null, cols = [];
+let meta = null, resource = null, cols = [], shown = [];       // shown: the columns of the grid (at most MAX_COLS)
 let seq = 0;
 const valuesCache = new Map();             // column name -> promise of the values answer
 let grid = null;                           // handles of the data grid (see buildGrid)
@@ -60,7 +61,7 @@ function renderHead() {
   const issues = (meta.issues || []);
   const kids = [
     el('h1', { class: 'g2-heading-page', text: `${meta.dataset || meta.table_id}${meta.sheet_name ? ' · ' + meta.sheet_name : ''}` }),
-    el('p', null, `${meta.rows} rânduri × ${meta.columns} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${meta.confidence.toFixed(2)})` })),
+    el('p', null, `${fmtInt(meta.rows)} rânduri × ${fmtInt(meta.columns)} coloane `, el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${meta.confidence.toFixed(2)})` })),
   ];
   if (meta.confidence < 0.7) {
     kids.push(el('div', { class: 'g2-notice', role: 'region', 'aria-labelledby': 'warn-h' },
@@ -131,8 +132,8 @@ function buildGrid(p) {
   const tbody = el('tbody');
   const pagerBox = el('div');
   const ths = new Map();
-  const ctls = cols.map((c) => makeFilter(c));
-  const head1 = el('tr', null, cols.map((c) => {
+  const ctls = shown.map((c) => makeFilter(c));
+  const head1 = el('tr', null, shown.map((c) => {
     const b = el('button', { class: 'sort-btn', type: 'button', title: `Nume SQL: ${c.name}`, text: labelOf(c) });
     b.addEventListener('click', () => {
       const cur = st.sort === c.name ? 'asc' : st.sort === `-${c.name}` ? 'desc' : 'none';
@@ -142,10 +143,13 @@ function buildGrid(p) {
     ths.set(c.name, th);
     return th;
   }));
-  const head2 = el('tr', { class: 'filter-row' }, cols.map((c, i) => el('td', null, ctls[i].node)));
+  const head2 = el('tr', { class: 'filter-row' }, shown.map((c, i) => el('td', null, ctls[i].node)));
   const wrap = el('div', { class: 'g2-table-wrap grid-wrap', role: 'region', 'aria-label': 'Datele tabelului', tabindex: '0' },
     el('table', { class: 'g2-table' }, el('caption', { class: 'sr-only', text: 'Datele tabelului' }), el('thead', null, head1, head2), tbody));
-  clear(p, actions, status, errBox, wrap, pagerBox);
+  const wide = cols.length > MAX_COLS
+    ? el('div', { class: 'g2-inset', role: 'note' }, el('p', { text: `Tabelul are ${fmtInt(cols.length)} de coloane. Grila arată primele ${MAX_COLS}. Pentru restul, folosește SQL sau CSV.` }))
+    : null;
+  clear(p, wide, actions, status, errBox, wrap, pagerBox);
   grid = { status, actions, errBox, tbody, pagerBox, ths, ctls };
   for (const ctl of ctls) ctl.bind(commitFilters);
   syncFilters();
@@ -153,14 +157,13 @@ function buildGrid(p) {
 
 function syncFilters() {          // the controls take their values from the URL state
   for (const ctl of grid.ctls) {
-    const f = st.filters.find((x) => x.col === ctl.col.name);
-    ctl.set(f ? f.op : null, f ? f.value : '');
+    ctl.set(st.filters.filter((x) => x.col === ctl.col.name));
   }
 }
 
 function collectFilters() {
   const out = [];
-  for (const ctl of grid.ctls) { const f = ctl.get(); if (f) out.push(f); }
+  for (const ctl of grid.ctls) out.push(...ctl.get());
   return out;
 }
 
@@ -172,7 +175,7 @@ function opLabel(op) { return { eq: '=', gt: '>', lt: '<', contains: 'conține' 
 // One filter control per column. get() gives {col, op, value} or null.
 function makeFilter(c) {
   const kind = columnKind(c.type), name = c.name, aria = `Filtru: ${labelOf(c)}`;
-  const node = el('div', { class: 'filter' });
+  const node = el('div', { class: kind === 'date' ? 'filter filter-date' : 'filter' });
   let op = kind === 'number' ? 'eq' : 'contains';
   let input = null, select = null, opSel = null, commit = () => {};
 
@@ -188,7 +191,7 @@ function makeFilter(c) {
   const lastCommitted = () => { const f = st.filters.find((x) => x.col === name); return f ? f.value : ''; };
   const mkSelect = (options, val) => {
     select = el('select', { class: 'g2-input', 'aria-label': aria }, el('option', { value: '', text: '(toate)' }),
-      options.map((o) => el('option', { value: String(o.value), text: o.count != null ? `${fmtCell(o.value)} (${o.count})` : fmtCell(o.value) })));
+      options.map((o) => el('option', { value: String(o.value), text: o.count != null ? `${fmtCell(o.value)} (${fmtInt(o.count)})` : fmtCell(o.value) })));
     select.value = val;
     select.addEventListener('change', () => { op = 'eq'; commit(true); });
     return select;
@@ -210,10 +213,13 @@ function makeFilter(c) {
     opSel.addEventListener('change', () => { op = opSel.value; if (input && input.value.trim()) commit(true); });
   }
 
+  if (kind === 'date') return dateFilter(c, node, aria);
+
   return {
     col: c, node,
     bind(fn) { commit = fn; },
-    set(newOp, value) {
+    set(list) {
+      const newOp = list[0] ? list[0].op : null, value = list[0] ? list[0].value : '';
       select = null; input = null;
       if (kind === 'boolean') { draw(mkSelect([{ value: 'true' }, { value: 'false' }], value)); op = 'eq'; return; }
       op = newOp || (kind === 'number' ? 'eq' : 'contains');
@@ -221,7 +227,31 @@ function makeFilter(c) {
     },
     get() {
       const v = (select ? select.value : input ? input.value : '').trim();
-      return v === '' ? null : { col: name, op: select ? 'eq' : op, value: v };
+      return v === '' ? [] : [{ col: name, op: select ? 'eq' : op, value: v }];
+    },
+  };
+}
+
+// A date column: two date fields. "după" gives __gt and "înainte de" gives __lt; both bounds are exclusive.
+function dateFilter(c, node, aria) {
+  const mk = (word) => {
+    const input = el('input', { class: 'g2-input', type: 'date', 'aria-label': `${aria} (${word})` });
+    return { input, label: el('label', { class: 'date-pair' }, el('span', { text: word }), input) };
+  };
+  const gt = mk('după', 'gt'), lt = mk('înainte de', 'lt');
+  clear(node, gt.label, lt.label);
+  return {
+    col: c, node,
+    bind(fn) { for (const x of [gt, lt]) x.input.addEventListener('change', () => fn(true)); },
+    set(list) {
+      gt.input.value = (list.find((f) => f.op === 'gt') || {}).value || '';
+      lt.input.value = (list.find((f) => f.op === 'lt') || {}).value || '';
+    },
+    get() {
+      const out = [];
+      if (gt.input.value) out.push({ col: c.name, op: 'gt', value: gt.input.value });
+      if (lt.input.value) out.push({ col: c.name, op: 'lt', value: lt.input.value });
+      return out;
     },
   };
 }
@@ -230,7 +260,7 @@ async function refreshData() {
   const mine = ++seq, g = grid;
   for (const [name, th] of g.ths) th.setAttribute('aria-sort', st.sort === name ? 'ascending' : st.sort === `-${name}` ? 'descending' : 'none');
   const csv = rowsUrl(st, [['_format', 'csv'], ['_limit', '1000']]);
-  const api = rowsUrl(st, [['_limit', String(PAGE_SIZE)], ['_offset', String(st.offset)]]);
+  const api = rowsUrl(st, [['_limit', String(PAGE_SIZE)], ['_offset', String(st.offset)], ...columnsParam(cols)]);     // the CSV link keeps all columns
   const copyBtn = el('button', { class: 'g2-btn g2-secondary', type: 'button', text: 'Copiază URL-ul API' });
   const msg = el('span', { class: 'g2-text-meta', role: 'status' });
   copyBtn.addEventListener('click', async () => { msg.textContent = (await copyText(absolute(api))) ? 'URL-ul este copiat.' : 'Nu pot copia. Folosește fila API.'; });
@@ -249,10 +279,10 @@ async function refreshData() {
     return;
   }
   if (mine !== seq) return;
-  const numeric = cols.map((c) => columnKind(c.type) === 'number');
-  clear(g.tbody, r.rows.map((row) => el('tr', null, row.map((v, i) => el('td', { class: numeric[i] ? 'g2-cell-num' : null, text: fmtCell(v) })))));
-  const filtered = st.filters.length ? ` din ${meta.rows} în tabel` : '';
-  g.status.textContent = r.total ? `${r.total} ${r.total === 1 ? 'rând' : 'rânduri'} se potrivesc${filtered}. Se arată ${r.offset + 1}–${r.offset + r.rows.length}.` : `Niciun rând nu se potrivește${filtered}.`;
+  const numeric = shown.map((c) => columnKind(c.type) === 'number');
+  clear(g.tbody, r.rows.map((row) => el('tr', null, row.map((v, i) => cellNode(v, numeric[i])))));
+  const filtered = st.filters.length ? ` din ${fmtInt(meta.rows)} în tabel` : '';
+  g.status.textContent = r.total ? `${fmtInt(r.total)} ${r.total === 1 ? 'rând' : 'rânduri'} se potrivesc${filtered}. Se arată ${fmtInt(r.offset + 1)}–${fmtInt(r.offset + r.rows.length)}.` : `Niciun rând nu se potrivește${filtered}.`;
   clear(g.pagerBox, pager(r.total));
 }
 
@@ -274,7 +304,7 @@ async function load() {
   if (!/^[0-9a-f-]{36}\/\d+\/\d+$/.test(st.id)) { showError($('head'), 'Adresa tabelului nu este validă.'); return; }
   try {
     const [m, r] = await Promise.all([getJson(`/v1/tables/${st.id}`), getJson(`/v1/resources/${st.id.split('/')[0]}`).catch(() => null)]);
-    meta = m; resource = r; cols = m.column_list;
+    meta = m; resource = r; cols = m.column_list; shown = cols.slice(0, MAX_COLS);
   } catch (e) { showError($('head'), e); return; }
   document.title = `${meta.dataset || 'Tabel'} · Explorator data.gov.ro`;
   addRecent({ id: st.id, view: meta.view, title: meta.dataset });

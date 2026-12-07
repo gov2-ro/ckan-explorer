@@ -1,5 +1,5 @@
 import { el, clear, getJson, showError } from './dom.js';
-import { confidenceInfo, statusText, safeHttps, plural } from './state.js';
+import { confidenceInfo, statusText, safeHttps, plural, fmtInt } from './state.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,7 +14,7 @@ function tableRow(t) {
   const c = confidenceInfo(t.confidence);
   return el('li', null,
     el('a', { href: `/table.html?id=${t.table_id}`, text: t.sheet_name || `foaia ${t.sheet_index + 1}` }),
-    ` · ${t.rows} rânduri × ${t.columns} coloane `,
+    ` · ${fmtInt(t.rows)} rânduri × ${fmtInt(t.columns)} coloane `,
     el('strong', { class: 'g2-tag', 'data-tone': c.tone, text: `${c.word} (${t.confidence.toFixed(2)})` }));
 }
 

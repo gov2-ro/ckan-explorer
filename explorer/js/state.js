@@ -1,6 +1,7 @@
 // Pure helpers: URL state, filters, Romanian texts. No DOM access, so that node can import this file.
 
 export const PAGE_SIZE = 100;
+export const MAX_COLS = 100;          // the grid shows this many columns at most
 export const OPS = ['eq', 'gt', 'lt', 'contains'];
 const SUFFIX = { eq: '', gt: '__gt', lt: '__lt', contains: '__contains' };
 const TABS = ['date', 'coloane', 'api', 'sql'];
@@ -48,6 +49,11 @@ export function filtersToParams(filters) {
   return out;
 }
 
+// `_columns` parameter for the grid of a wide table; no parameter when all columns fit.
+export function columnsParam(cols, max = MAX_COLS) {
+  return cols.length > max ? [['_columns', cols.slice(0, max).map((c) => c.name).join(',')]] : [];
+}
+
 export function rowsUrl(st, extra = []) {
   const p = new URLSearchParams(filtersToParams(st.filters));
   if (st.sort) p.set('_sort', st.sort);
@@ -79,7 +85,8 @@ export function buildSearchQuery(st) {
 export function columnKind(type) {
   if (type === 'BIGINT' || type === 'DOUBLE') return 'number';
   if (type === 'BOOLEAN') return 'boolean';
-  return 'text';       // VARCHAR, DATE, TIMESTAMP: the filter is "contains"
+  if (type === 'DATE' || type === 'TIMESTAMP') return 'date';
+  return 'text';       // VARCHAR: the filter is "contains"
 }
 
 // ---------------------------------------------------------------- display
@@ -134,8 +141,16 @@ export function statusText(status) {
   return Object.prototype.hasOwnProperty.call(STATUS_TEXT, status) ? STATUS_TEXT[status] : String(status);
 }
 
+// A count in running text, with the Romanian thousands separator: 14580 gives "14.580".
+export function fmtInt(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 // "1 tabel", "2 tabele"
-export function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+export function plural(n, one, many) { return `${fmtInt(n)} ${n === 1 ? one : many}`; }
+
+// A cell with more text than this gets a title and can expand on a click.
+export const LONG_CELL = 30;
 
 export function citation(src, title, today) {
   const parts = [title, 'data.gov.ro'];

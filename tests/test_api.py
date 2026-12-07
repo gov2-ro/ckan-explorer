@@ -38,13 +38,13 @@ def make_fixture(d):
     con.execute(SCHEMA)
     con.execute("copy (select * from (values ('Alfa SRL', 100, 5.5), ('Beta SA', 200, 6.5), ('Gama SRL', 300, NULL)) v(firma, cui, valoare)) "
                 "to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID, '0-0.parquet'))
-    con.execute("copy (select * from (values ('Cluj', 1), ('Iasi', 2)) v(judet, an)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID2, '0-0.parquet'))
+    con.execute("copy (select * from (values ('Cluj', 1, date '2024-01-10', timestamp '2024-01-10 08:00:00'), ('Iasi', 2, date '2024-03-05', timestamp '2024-03-05 09:30:00')) v(judet, an, data, ts)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID2, '0-0.parquet'))
     con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [RID, 'p1', 'org-a', 'CSV', 'text', 10, 'x', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
     con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [RID2, 'p2', 'org-b', 'XLSX', 'xlsx', 10, 'y', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
     con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [TID, RID, 0, 'csv', 0, 0, 0, 3, 3, 0.9, ['totals_row'], [], '', 'tables/%s/0-0.parquet' % RID])
     con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [RID2 + '/0/0', RID2, 0, 'Foaie1', 0, 0, 0, 2, 2, 0.5, [], ['sparse'], '', 'tables/%s/0-0.parquet' % RID2])
     for tid, cols in ((TID, [('Firma', 'firma', 'VARCHAR'), ('CUI', 'cui', 'BIGINT'), ('Valoare', 'valoare', 'DOUBLE')]),
-                      (RID2 + '/0/0', [('Judet', 'judet', 'VARCHAR'), ('An', 'an', 'BIGINT')])):
+                      (RID2 + '/0/0', [('Judet', 'judet', 'VARCHAR'), ('An', 'an', 'BIGINT'), ('Data', 'data', 'DATE'), ('Ts', 'ts', 'TIMESTAMP')])):
         for i, (s, n, t) in enumerate(cols, 1):
             con.execute('insert into columns values (?,?,?,?,?,?)', [tid, i, s, n, t, 0.0])
     con.close()
@@ -106,6 +106,25 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(r.headers['content-type'].startswith('text/csv'))
         self.assertEqual(r.text.splitlines()[:2], ['firma,cui,valoare', 'Alfa SRL,100,5.5'])
         self.assertEqual(r.headers['x-licence'], 'OGL-ROU-1.0')
+
+    def test_rows_columns_param(self):
+        r = self.rows('?_columns=cui,firma&_sort=cui').json()
+        self.assertEqual(r['columns'], ['cui', 'firma'])           # the order of the request
+        self.assertEqual(r['rows'][0], [100, 'Alfa SRL'])
+        self.assertEqual(self.rows('?_columns=cui&cui__gt=100').json()['rows'], [[200], [300]])    # a filter on a column that is not returned
+        r = self.rows('?_columns=firma&_format=csv&_sort=cui&_limit=1')
+        self.assertEqual(r.text.splitlines(), ['firma', 'Alfa SRL'])
+        self.assertEqual(self.rows('?_columns=cui,nope').status_code, 400)
+        self.assertEqual(self.rows('?_columns=cui%22%20from%20x--').status_code, 400)
+        self.assertEqual(len(self.rows('?_columns=').json()['columns']), 3)
+
+    def test_rows_date_compare(self):
+        t = RID2 + '/0/0'
+        self.assertEqual(self.rows('?data__gt=2024-02-01', t).json()['rows'][0][0], 'Iasi')
+        self.assertEqual(self.rows('?data__lt=2024-02-01', t).json()['rows'][0][0], 'Cluj')
+        self.assertEqual(self.rows('?data__gt=2024-01-10&data__lt=2024-03-05', t).json()['total'], 0)    # both bounds are exclusive
+        self.assertEqual(self.rows('?ts__gt=2024-01-10&ts__lt=2024-02-01', t).json()['total'], 1)
+        self.assertEqual(self.rows('?ts__gt=2024-03-05T09:00:00', t).json()['total'], 1)
 
     def test_sql_select_on_view(self):
         r = self.client.post('/v1/sql', json={'sql': 'select count(*) as n from %s' % VIEW}).json()
@@ -178,7 +197,7 @@ class ApiTests(unittest.TestCase):
     def test_tables_items_have_column_names(self):
         items = {t['table_id']: t for t in self.client.get('/v1/tables').json()['items']}
         self.assertEqual(items[TID]['column_names'], ['firma', 'cui', 'valoare'])
-        self.assertEqual(items[RID2 + '/0/0']['column_names'], ['judet', 'an'])
+        self.assertEqual(items[RID2 + '/0/0']['column_names'], ['judet', 'an', 'data', 'ts'])
 
     def test_title_match_ranks_first(self):
         # "u": table 1 matches by its column "cui" (confidence 0.9); table 2 matches by its title "Judete" (0.5).

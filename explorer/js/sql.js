@@ -5,6 +5,12 @@ import { loadRecent } from './recent.js';
 
 const $ = (id) => document.getElementById(id);
 const ROW_LIMIT = 1000;
+const EXAMPLE_RO = {            // the API names are English; the key is the example key of /openapi.json
+  schools_by_county: 'Unități școlare pe județe, cu cele din mediul rural',
+  top_buyers: 'Primii 10 cumpărători după valoarea estimată (RON), cu CUI',
+  procedure_types: 'Proceduri după tip și stare',
+  columns: 'Coloanele și tipurile unei vizualizări',
+};
 let seq = 0;
 
 function setUrl(push) {
@@ -49,7 +55,7 @@ async function examples() {
     const spec = await getJson('/openapi.json');
     const ex = spec.paths['/v1/sql'].post.requestBody.content['application/json'].examples || {};
     const sel = $('examples');
-    for (const [k, v] of Object.entries(ex)) sel.append(el('option', { value: v.value.sql, text: v.summary || k }));
+    for (const [k, v] of Object.entries(ex)) sel.append(el('option', { value: v.value.sql, text: Object.prototype.hasOwnProperty.call(EXAMPLE_RO, k) ? EXAMPLE_RO[k] : (v.summary || k) }));
     sel.addEventListener('change', () => { if (sel.value) { $('sql').value = sel.value; sel.value = ''; setUrl(false); } });
   } catch (e) { $('examples').disabled = true; }
 }

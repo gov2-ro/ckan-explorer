@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseTableQuery, buildTableQuery, filtersToParams, rowsUrl, issueText, ISSUE_TEXT, statusText, fmtCell, safeHttps,
-  parseSearchQuery, buildSearchQuery,
+  parseSearchQuery, buildSearchQuery, fmtInt, plural, columnsParam, columnKind, MAX_COLS, LONG_CELL,
 } from '../explorer/js/state.js';
 
 const RID = '280d52b6-4c5e-489d-9b48-3dd8961f56e0';
@@ -60,4 +60,39 @@ test('cells and links', () => {
   assert.equal(safeHttps('https://data.gov.ro/x'), 'https://data.gov.ro/x');
   assert.equal(safeHttps('javascript:alert(1)'), '');
   assert.equal(safeHttps('http://data.gov.ro'), '');
+});
+
+test('column cap for wide tables', () => {
+  const many = Array.from({ length: 16373 }, (_, i) => ({ name: `c${i}`, type: 'VARCHAR' }));
+  const p = columnsParam(many);
+  assert.equal(p.length, 1);
+  assert.equal(p[0][0], '_columns');
+  assert.equal(p[0][1].split(',').length, MAX_COLS);
+  assert.equal(p[0][1].split(',')[99], 'c99');
+  assert.deepEqual(columnsParam(many.slice(0, MAX_COLS)), []);          // exactly 100 columns: no parameter
+  const url = rowsUrl({ id: `${RID}/0/0`, filters: [], sort: '' }, [['_limit', '100'], ...p]);
+  assert.ok(url.includes('_columns=c0%2Cc1%2C'));
+});
+
+test('counts in text have the Romanian thousands separator', () => {
+  assert.equal(fmtInt(14580), '14.580');
+  assert.equal(fmtInt(999), '999');
+  assert.equal(fmtInt(1000), '1.000');
+  assert.equal(fmtInt(8490123), '8.490.123');
+  assert.equal(fmtInt(0), '0');
+  assert.equal(plural(18022, 'rând', 'rânduri'), '18.022 rânduri');
+  assert.equal(plural(1, 'tabel', 'tabele'), '1 tabel');
+  assert.equal(fmtCell(18022), '18022');                                // cell values stay as they are
+});
+
+test('date columns and date filters', () => {
+  assert.equal(columnKind('DATE'), 'date');
+  assert.equal(columnKind('TIMESTAMP'), 'date');
+  assert.equal(columnKind('VARCHAR'), 'text');
+  assert.equal(columnKind('BIGINT'), 'number');
+  const f = [{ col: 'data', op: 'gt', value: '2024-01-01' }, { col: 'data', op: 'lt', value: '2024-12-31' }];
+  assert.deepEqual(filtersToParams(f), [['data__gt', '2024-01-01'], ['data__lt', '2024-12-31']]);
+  const st = { id: `${RID}/0/0`, sort: '', offset: 0, tab: 'date', filters: f };
+  assert.deepEqual(parseTableQuery('?' + buildTableQuery(st)), st);
+  assert.ok(LONG_CELL > 0);
 });
