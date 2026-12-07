@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ro" data-g2-scheme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interogare SQL</title>
+  <link rel="stylesheet" href="/assets/gov2/gov2.css">
+  <link rel="stylesheet" href="/assets/gov2/fonts.css">
+  <link rel="stylesheet" href="/css/explorer.css">
+  <script type="module" src="/js/sql.js"></script>
+</head>
+<body>
+  <a class="g2-skip-link" href="#continut">Sari la conținut</a>
+  <header class="g2-header">
+    <span class="g2-ro-corner" aria-hidden="true"></span>
+    <div class="g2-header-in g2-container">
+      <a class="g2-wordmark" href="/">Explorator<em> data.gov.ro</em></a>
+      <nav class="g2-nav" aria-label="Principal">
+        <a href="/">Căutare</a>
+        <a href="/sql.html" aria-current="page">SQL</a>
+        <a href="/docs">API</a>
+      </nav>
+    </div>
+  </header>
+  <main class="g2-container" id="continut" tabindex="-1">
+    <h1 class="g2-heading-page">Interogare SQL</h1>
+    <div class="sql-layout">
+      <section>
+        <div class="g2-field">
+          <label class="g2-label" for="sql">Interogare</label>
+          <p class="g2-hint" id="sql-hint">O singură interogare SELECT. Limite: 1000 de rânduri și 10 secunde. Apasă Ctrl+Enter pentru a rula.</p>
+          <textarea class="sql-text" id="sql" rows="8" spellcheck="false" aria-describedby="sql-hint"></textarea>
+        </div>
+        <div class="actions">
+          <button class="g2-btn" type="button" id="run">Rulează</button>
+          <label class="inline" for="examples">Exemple</label>
+          <select class="g2-input" id="examples"><option value="">alege un exemplu</option></select>
+        </div>
+        <div id="answer" aria-live="polite"></div>
+      </section>
+      <aside aria-labelledby="recent-h">
+        <h2 class="g2-heading-item" id="recent-h">Tabele deschise</h2>
+        <p class="g2-text-meta">Dă clic pe un tabel pentru a pune numele lui de vizualizare în interogare.</p>
+        <ul id="recent" class="recent"></ul>
+      </aside>
+    </div>
+  </main>
+  <noscript><div class="g2-container"><p>Pagina are nevoie de JavaScript.</p></div></noscript>
+</body>
+</html>

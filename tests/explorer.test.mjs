@@ -1,0 +1,63 @@
+// Tests for the pure helpers of the explorer. Run: node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseTableQuery, buildTableQuery, filtersToParams, rowsUrl, issueText, ISSUE_TEXT, statusText, fmtCell, safeHttps,
+  parseSearchQuery, buildSearchQuery,
+} from '../explorer/js/state.js';
+
+const RID = '280d52b6-4c5e-489d-9b48-3dd8961f56e0';
+
+test('query state round trip', () => {
+  const st = {
+    id: `${RID}/0/0`, sort: '-an', offset: 200, tab: 'api',
+    filters: [{ col: 'judet_pj', op: 'eq', value: 'CJ' }, { col: 'an', op: 'gt', value: '2020' }, { col: 'an', op: 'lt', value: '2025' },
+      { col: 'denumire', op: 'contains', value: 'Eminescu & fiii' }],
+  };
+  const q = buildTableQuery(st);
+  assert.ok(q.startsWith(`id=${RID}/0/0&`));      // the slashes of the id stay readable
+  assert.deepEqual(parseTableQuery('?' + q), st);
+  // defaults, and a column called "id" next to the table id
+  assert.deepEqual(parseTableQuery(`?id=${RID}/0/0`), { id: `${RID}/0/0`, filters: [], sort: '', offset: 0, tab: 'date' });
+  const withId = { id: `${RID}/0/0`, sort: '', offset: 0, tab: 'date', filters: [{ col: 'id', op: 'eq', value: '7' }] };
+  assert.deepEqual(parseTableQuery('?' + buildTableQuery(withId)), withId);
+  // bad values fall back; empty filter values are dropped
+  assert.equal(parseTableQuery(`?id=${RID}/0/0&_offset=-5&_tab=zzz&an=`).offset, 0);
+  assert.equal(parseTableQuery(`?id=${RID}/0/0&_tab=zzz&an=`).tab, 'date');
+  assert.deepEqual(parseTableQuery(`?id=${RID}/0/0&an=`).filters, []);
+  // search state
+  const s = { q: 'școală', tab: 'tabele', org: 'ministerul', col: 'cui', safe: true, offset: 40 };
+  assert.deepEqual(parseSearchQuery('?' + buildSearchQuery(s)), s);
+  assert.deepEqual(parseSearchQuery(''), { q: '', tab: 'seturi', org: '', col: '', safe: false, offset: 0 });
+});
+
+test('filters to API parameters', () => {
+  const f = [{ col: 'cui', op: 'eq', value: '100' }, { col: 'valoare', op: 'gt', value: '5' }, { col: 'valoare', op: 'lt', value: '9' },
+    { col: 'firma', op: 'contains', value: 'srl' }, { col: 'x', op: 'eq', value: '' }, { col: 'y', op: 'nope', value: '1' }];
+  assert.deepEqual(filtersToParams(f), [['cui', '100'], ['valoare__gt', '5'], ['valoare__lt', '9'], ['firma__contains', 'srl']]);
+  const url = rowsUrl({ id: `${RID}/0/0`, filters: f.slice(0, 2), sort: '-cui' }, [['_limit', '100'], ['_offset', '0']]);
+  assert.equal(url, `/v1/tables/${RID}/0/0/rows?cui=100&valoare__gt=5&_sort=-cui&_limit=100&_offset=0`);
+});
+
+test('issue codes have Romanian text, unknown code falls back', () => {
+  const codes = ['title_rows', 'blank_header_cells', 'merged_header', 'notes_below', 'totals_row', 'empty_columns', 'multi_row_header', 'single_row',
+    'transposed', 'two_column_dictionary', 'float_header_names', 'years_as_columns', 'no_header', 'section_rows', 'ambiguous_number'];
+  for (const c of codes) { assert.ok(ISSUE_TEXT[c], c); assert.notEqual(issueText(c), c); }
+  assert.equal(issueText('new_code'), 'new_code');
+  assert.equal(issueText('constructor'), 'constructor');       // no prototype lookup
+  assert.equal(statusText('ok'), 'are tabele');
+  assert.equal(statusText('skipped_large'), 'fișier prea mare (amânat)');
+  assert.equal(statusText('weird'), 'weird');
+});
+
+test('cells and links', () => {
+  assert.equal(fmtCell(1234567), '1234567');
+  assert.equal(fmtCell(5.5), '5.5');
+  assert.equal(fmtCell(null), '');
+  assert.equal(fmtCell('2024-05-06T07:08:09'), '2024-05-06 07:08:09');
+  assert.equal(fmtCell('2024-05-06T07:08:09.123456'), '2024-05-06 07:08:09');
+  assert.equal(fmtCell('text'), 'text');
+  assert.equal(safeHttps('https://data.gov.ro/x'), 'https://data.gov.ro/x');
+  assert.equal(safeHttps('javascript:alert(1)'), '');
+  assert.equal(safeHttps('http://data.gov.ro'), '');
+});

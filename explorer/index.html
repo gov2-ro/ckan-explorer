@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ro" data-g2-scheme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Căutare</title>
+  <link rel="stylesheet" href="/assets/gov2/gov2.css">
+  <link rel="stylesheet" href="/assets/gov2/fonts.css">
+  <link rel="stylesheet" href="/css/explorer.css">
+  <script type="module" src="/js/index.js"></script>
+</head>
+<body>
+  <a class="g2-skip-link" href="#continut">Sari la conținut</a>
+  <header class="g2-header">
+    <span class="g2-ro-corner" aria-hidden="true"></span>
+    <div class="g2-header-in g2-container">
+      <a class="g2-wordmark" href="/">Explorator<em> data.gov.ro</em></a>
+      <nav class="g2-nav" aria-label="Principal">
+        <a href="/" aria-current="page">Căutare</a>
+        <a href="/sql.html">SQL</a>
+        <a href="/docs">API</a>
+      </nav>
+    </div>
+  </header>
+  <main class="g2-container" id="continut" tabindex="-1">
+    <h1 class="g2-heading-page">Caută în datele de pe data.gov.ro</h1>
+    <form id="search-form" class="search-form" role="search">
+      <div class="g2-field">
+        <label class="g2-label" for="q">Cuvinte de căutare</label>
+        <input class="g2-input" id="q" name="q" type="search" autocomplete="off" aria-describedby="q-hint">
+        <p class="g2-hint" id="q-hint">Diacriticele sunt opționale: „scoala” găsește „școală”.</p>
+      </div>
+      <button class="g2-btn" type="submit">Caută</button>
+    </form>
+    <div class="filters-row">
+      <nav class="tabs" id="tabs" aria-label="Tip de rezultat"></nav>
+      <div class="g2-field">
+        <label class="g2-label" for="org">Organizație</label>
+        <select class="g2-input" id="org"><option value="">toate</option></select>
+      </div>
+      <label class="check"><input type="checkbox" id="safe"> Doar tabele sigure (0.7+)</label>
+    </div>
+    <p class="chips" id="chips"></p>
+    <div id="out" aria-live="polite"></div>
+  </main>
+  <noscript><div class="g2-container"><p>Pagina are nevoie de JavaScript.</p></div></noscript>
+</body>
+</html>

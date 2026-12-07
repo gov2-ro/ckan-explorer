@@ -1,0 +1,59 @@
+/* Project styles. The design system files stay unedited. */
+@layer app {
+  main.g2-container { padding-block: var(--g2-space-5) var(--g2-space-7); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  .search-form { display: flex; gap: var(--g2-space-3); align-items: end; margin-block: var(--g2-space-4); }
+  .search-form .g2-field { flex: 1; }
+  .filters-row { display: flex; flex-wrap: wrap; gap: var(--g2-space-4) var(--g2-space-5); align-items: end; margin-block: var(--g2-space-4); }
+  .filters-row .g2-field { min-width: 14rem; }
+  .check { display: flex; gap: var(--g2-space-2); align-items: center; min-height: 44px; }
+  .chips { margin-block: var(--g2-space-3) var(--g2-space-5); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: var(--g2-space-1); border-bottom: 2px solid rgb(var(--g2-color-line, 200 200 200)); margin-block: var(--g2-space-4); }
+  .tabs a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--g2-space-4); color: inherit; font-weight: 600; text-decoration: none; border-bottom: 4px solid transparent; }
+  .tabs a:hover { text-decoration: underline; }
+  .tabs a[aria-current="page"] { border-bottom-color: currentColor; }
+
+  .results, .plain, .recent { list-style: none; margin: 0; padding: 0; }
+  .card { padding-block: var(--g2-space-4); border-bottom: 1px solid rgb(var(--g2-color-line, 200 200 200)); }
+  .card h3, .card p { margin-block: 0 var(--g2-space-1); }
+  .colnames { overflow-wrap: anywhere; font-size: var(--g2-font-size-meta); }
+  .plain li { padding-block: var(--g2-space-1); }
+
+  .notes { white-space: pre-line; overflow-wrap: anywhere; max-width: 70ch; margin-block: var(--g2-space-4); }
+  .issues { margin-block: var(--g2-space-3); padding-left: var(--g2-space-5); }
+  .notes-box { margin-block: var(--g2-space-3); }
+  .cite { margin-top: var(--g2-space-3); overflow-wrap: anywhere; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: var(--g2-space-2); align-items: center; margin-block: var(--g2-space-3); }
+  .inline { font-weight: 600; }
+
+  /* The data grid scrolls inside the page; the header and the filter row stay visible. */
+  .grid-wrap { max-height: 75vh; overflow: auto; }
+  .grid-wrap table { min-width: 100%; width: max-content; }
+  .grid-wrap thead { position: sticky; top: 0; z-index: 2; }
+  .grid-wrap thead th, .grid-wrap thead td { background: rgb(var(--g2-color-surface-sunken, 240 240 240)); }
+  .grid-wrap th { min-width: 8rem; vertical-align: bottom; }
+  .grid-wrap td { max-width: 28rem; overflow-wrap: anywhere; }
+  .sort-btn { all: unset; cursor: pointer; font: inherit; font-weight: 600; color: inherit; display: inline-flex; gap: var(--g2-space-1); text-align: left; }
+  .sort-btn:hover { text-decoration: underline; }
+  .sort-btn:focus-visible { outline: 3px solid rgb(var(--g2-color-focus, 255 221 0)); }
+  th[aria-sort="ascending"] .sort-btn::after { content: "▲"; }
+  th[aria-sort="descending"] .sort-btn::after { content: "▼"; }
+  .filter-row td { padding: var(--g2-space-1); }
+  .filter { display: flex; gap: var(--g2-space-1); }
+  .filter .g2-input { min-height: 36px; width: 100%; font-size: var(--g2-font-size-meta); padding-block: 2px; }
+  .filter .g2-input.op { width: 6.5rem; flex: none; }
+
+  .sql-layout { display: grid; gap: var(--g2-space-6); grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 60em) { .sql-layout { grid-template-columns: minmax(0, 1fr) 18rem; } }
+  .sql-text { width: 100%; box-sizing: border-box; font-family: var(--g2-font-mono); font-size: var(--g2-font-size-meta); padding: var(--g2-space-2); border: 2px solid rgb(var(--g2-color-control-border, 80 80 80)); background: rgb(var(--g2-color-control-bg, 255 255 255)); color: inherit; }
+  .sql-text:focus-visible { outline: 3px solid rgb(var(--g2-color-focus, 255 221 0)); }
+  .recent li { padding-block: var(--g2-space-2); overflow-wrap: anywhere; }
+  .view-btn { all: unset; cursor: pointer; display: block; font-size: var(--g2-font-size-meta); text-decoration: underline; overflow-wrap: anywhere; }
+  .view-btn:focus-visible { outline: 3px solid rgb(var(--g2-color-focus, 255 221 0)); }
+
+  @media (max-width: 40em) { .search-form { flex-direction: column; align-items: stretch; } }
+}

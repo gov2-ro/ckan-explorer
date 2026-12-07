@@ -148,6 +148,64 @@ class ApiTests(unittest.TestCase):
                                                     'params': {'name': 'query_rows', 'arguments': {'table_id': TID, 'filters': {'cui__gt': 100}}}})
         self.assertIn('Gama SRL', r.json()['result']['content'][0]['text'])
 
+    def test_explorer_pages_served_with_csp(self):
+        for path in ('/', '/dataset.html', '/table.html', '/sql.html', '/css/explorer.css', '/js/state.js', '/assets/gov2/gov2.css'):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            csp = r.headers['content-security-policy']
+            self.assertIn("default-src 'self'", csp)
+            self.assertIn("script-src 'self'", csp)
+            self.assertIn("frame-ancestors 'none'", csp)
+            self.assertEqual(r.headers['x-content-type-options'], 'nosniff')
+            self.assertEqual(r.headers['referrer-policy'], 'same-origin')
+        html = self.client.get('/').text
+        self.assertNotIn('style=', html)
+        self.assertNotIn('<script>', html)
+        self.assertEqual(self.client.get('/v1/health').status_code, 200)       # the mount does not hide a route
+
+    def test_docs_has_no_csp(self):
+        for path in ('/docs', '/openapi.json', '/v1/health', '/v1/organizations'):
+            self.assertNotIn('content-security-policy', self.client.get(path).headers, path)
+
+    def test_organizations_endpoint(self):
+        r = self.client.get('/v1/organizations').json()
+        self.assertEqual(r['total'], 2)
+        self.assertEqual(sorted(o['slug'] for o in r['items']), ['org-a', 'org-b'])
+        self.assertEqual(r['items'][0]['tables'], 1)
+        self.assertEqual(r['items'][0]['datasets'], 1)
+        self.assertEqual(self.client.get('/v1/tables?org=org-a').json()['total'], 1)
+
+    def test_tables_items_have_column_names(self):
+        items = {t['table_id']: t for t in self.client.get('/v1/tables').json()['items']}
+        self.assertEqual(items[TID]['column_names'], ['firma', 'cui', 'valoare'])
+        self.assertEqual(items[RID2 + '/0/0']['column_names'], ['judet', 'an'])
+
+    def test_title_match_ranks_first(self):
+        # "u": table 1 matches by its column "cui" (confidence 0.9); table 2 matches by its title "Judete" (0.5).
+        items = self.client.get('/v1/tables?q=u').json()['items']
+        self.assertEqual([t['table_id'] for t in items], [RID2 + '/0/0', TID])      # the title match comes before the higher confidence
+        names = [d['name'] for d in self.client.get('/v1/datasets?q=u').json()['items']]
+        self.assertEqual(names, ['judete'])
+
+    def test_column_values_top_counts_and_range(self):
+        u = '/v1/tables/%s/columns/%%s/values' % TID
+        r = self.client.get(u % 'cui').json()
+        self.assertEqual((r['rows'], r['non_null'], r['distinct'], r['min'], r['max']), (3, 3, 3, 100, 300))
+        r = self.client.get(u % 'valoare').json()
+        self.assertEqual((r['rows'], r['non_null'], r['min'], r['max']), (3, 2, 5.5, 6.5))
+        r = self.client.get(u % 'firma' + '?q=SRL&limit=1').json()
+        self.assertEqual(r['distinct'], 3)
+        self.assertEqual(len(r['values']), 1)
+        self.assertNotIn('min', r)
+        self.assertEqual(self.client.get(u % 'firma' + '?q=srl').json()['values'], [{'value': 'Alfa SRL', 'count': 1}, {'value': 'Gama SRL', 'count': 1}])
+
+    def test_column_values_rejects_unknown_column(self):
+        u = '/v1/tables/%s/columns/%%s/values' % TID
+        self.assertEqual(self.client.get(u % 'nope').status_code, 404)
+        self.assertEqual(self.client.get(u % 'firma%22%20or%201=1').status_code, 404)
+        self.assertEqual(self.client.get(u % 'firma' + '?limit=9999').status_code, 400)
+        self.assertEqual(self.client.get('/v1/tables/%s/9/9/columns/firma/values' % RID).status_code, 404)
+
 
 if __name__ == '__main__':
     unittest.main()

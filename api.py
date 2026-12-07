@@ -16,6 +16,7 @@ import duckdb
 import anyio
 from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
@@ -238,7 +239,7 @@ class Api:
         return {'table_id': t['table_id'], 'resource_id': t['resource_id'], 'sheet_index': t['sheet_index'],
                 'sheet_name': t['sheet_name'], 'table_index': t['table_index'], 'rows': t['data_rows'], 'columns': t['columns'],
                 'confidence': t['confidence'], 'dataset': t['ds_title'], 'dataset_name': t['ds_name'],
-                'organization': t['org_title'], 'view': view_name(t['table_id']), 'source': self.source(t)}
+                'organization': t['org_title'], 'organization_name': t['org_name'], 'view': view_name(t['table_id']), 'source': self.source(t)}
 
     @staticmethod
     def page(limit, offset):
@@ -272,8 +273,12 @@ class Api:
         base = ("from ds d join (select r.package_id, count(*) as tables, count(distinct t.resource_id) as resources from cat.tables t "
                 "join cat.resources r on r.resource_id=t.resource_id group by 1) g on g.package_id=d.id" + (' where ' + ' and '.join(w) if w else ''))
         total = self.cat('select count(*) as n ' + base, p)[0]['n']
+        first, fp = '', []
+        if q:       # a title match ranks before a name-only match
+            first = "case when contains(strip_accents(lower(coalesce(d.title,''))), strip_accents(lower(?))) then 0 else 1 end, "
+            fp = [q]
         rows = self.cat('select d.name, d.title, d.org_name, d.org_title, d.license_title, g.tables, g.resources, d.metadata_modified ' + base +
-                        ' order by d.title, d.name limit ? offset ?', p + [limit, offset])
+                        ' order by ' + first + 'd.title, d.name limit ? offset ?', p + fp + [limit, offset])
         for r in rows:
             r['dataset_url'] = '%s/dataset/%s' % (PORTAL, r['name'])
         return {'total': total, 'limit': limit, 'offset': offset, 'items': rows}
@@ -290,7 +295,7 @@ class Api:
             tabs.setdefault(t['resource_id'], []).append(self.table_item(t))
         for r in res:
             r['tables'] = tabs.get(r['id'], [])
-        return {'name': d['name'], 'title': d['title'], 'organization': d['org_title'], 'notes': d['notes'],
+        return {'name': d['name'], 'title': d['title'], 'organization': d['org_title'], 'organization_name': d['org_name'], 'notes': d['notes'],
                 'metadata_modified': d['metadata_modified'],
                 'source': {'dataset_url': '%s/dataset/%s' % (PORTAL, d['name']), 'licence': d['license_title']},
                 'resources': res}
@@ -325,8 +330,47 @@ class Api:
             p.append(min_confidence)
         where = ' where ' + ' and '.join(w) if w else ''
         total = self.cat('select count(*) as n from (' + self.BASE + where + ')', p)[0]['n']
-        rows = self.cat(self.BASE + where + ' order by t.confidence desc, t.table_id limit ? offset ?', p + [limit, offset])
-        return {'total': total, 'limit': limit, 'offset': offset, 'items': [self.table_item(t) for t in rows]}
+        first, fp = '', []
+        if q:       # a title match ranks before a sheet or column match
+            first = "case when contains(strip_accents(lower(coalesce(d.title,''))), strip_accents(lower(?))) then 0 else 1 end, "
+            fp = [q]
+        rows = self.cat(self.BASE + where + ' order by ' + first + 't.confidence desc, t.table_id limit ? offset ?', p + fp + [limit, offset])
+        items = [self.table_item(t) for t in rows]
+        names = {}
+        if items:       # the first 8 column names of each item, in one query
+            ids = [i['table_id'] for i in items]
+            for c in self.cat('select table_id, name from cat.columns where position <= 8 and table_id in (%s) order by table_id, position' % ','.join('?' * len(ids)), ids):
+                names.setdefault(c['table_id'], []).append(c['name'])
+        for i in items:
+            i['column_names'] = names.get(i['table_id'], [])
+        return {'total': total, 'limit': limit, 'offset': offset, 'items': items}
+
+    def organizations(self):
+        rows = self.cat('select d.org_name as slug, max(d.org_title) as title, count(distinct d.id) as datasets, count(*) as tables '
+                        'from cat.tables t join cat.resources r on r.resource_id=t.resource_id join ds d on d.id=r.package_id '
+                        'where d.org_name is not null group by 1 order by tables desc, title')
+        return {'total': len(rows), 'items': rows}
+
+    def column_values(self, table_id, name, q=None, limit=50):
+        self.table_row(table_id)
+        c = self.cat('select type, empty_share from cat.columns where table_id=? and name=?', [table_id, name])
+        if not c:
+            raise ApiError(404, 'unknown column %s' % name)
+        if not 1 <= limit <= 200:
+            raise ApiError(400, 'limit must be 1..200')
+        typ, col, view = c[0]['type'], qid(name), view_name(table_id)
+        num = typ in ('BIGINT', 'DOUBLE')
+        st = self.run('select count(*), count(%s), count(distinct %s)%s from %s' % (col, col, ', min(%s), max(%s)' % (col, col) if num else '', view))[1][0]
+        w, p = '%s is not null' % col, []
+        if q:
+            w += ' and contains(strip_accents(lower(cast(%s as varchar))), strip_accents(lower(?)))' % col
+            p.append(q)
+        vals = self.run('select %s as value, count(*) as n from %s where %s group by 1 order by n desc, 1 limit ?' % (col, view, w), p + [limit])[1]
+        out = {'table_id': table_id, 'column': name, 'type': typ, 'rows': st[0], 'non_null': st[1], 'distinct': st[2],
+               'values': [{'value': v, 'count': n} for v, n in vals]}
+        if num:
+            out['min'], out['max'] = st[3], st[4]
+        return out
 
     def columns(self, q=None, limit=100, offset=0):
         self.page(limit, offset)
@@ -470,6 +514,30 @@ def build_mcp(api, allowed_hosts):
 
 
 # ---------------------------------------------------------------- app
+EXPLORER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'explorer')
+API_PREFIXES = ('/v1', '/docs', '/redoc', '/openapi.json', '/mcp')
+EXPLORER_HEADERS = [
+    (b'content-security-policy', b"default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                                 b"frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+    (b'x-content-type-options', b'nosniff'), (b'referrer-policy', b'same-origin')]
+
+
+class ExplorerHeaders:
+    """ASGI middleware: security headers on the explorer pages only (not on the API, /docs or /mcp)."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['path'].startswith(API_PREFIXES):
+            return await self.app(scope, receive, send)
+
+        async def wrapped(msg):
+            if msg['type'] == 'http.response.start':
+                msg = dict(msg, headers=list(msg.get('headers', [])) + EXPLORER_HEADERS)
+            await send(msg)
+        await self.app(scope, receive, wrapped)
+
+
 class SqlBody(BaseModel):
     sql: str
 
@@ -539,6 +607,26 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
     def table(rid: str = RID, sheet: int = SHEET, table: int = TABLE):
         return api.table(tid(rid, sheet, table))
 
+    @app.get('/v1/organizations', tags=['1. Find'], summary='Organizations that have tables, with counts')
+    def organizations():
+        """The slug of an organization goes into the `org` parameter of `/v1/datasets` and `/v1/tables`.
+        The list has the organizations with the most tables first. Example: `/v1/organizations`."""
+        return api.organizations()
+
+    @app.get('/v1/tables/{rid}/{sheet}/{table}/columns/{name}/values', tags=['2. Describe'],
+             summary='Values of one column: top values with counts, distinct count, min and max')
+    def column_values(rid: str = RID, sheet: int = SHEET, table: int = TABLE,
+                      name: str = Path(description='SQL name of the column, from the table description.',
+                                       openapi_examples=ex(county=('Schools: county', 'judet_pj'))),
+                      q: str = Query(None, description='Keep the values that contain these letters (diacritics and case are ignored).',
+                                     openapi_examples=ex(none=('All values', ''), cj=('Values with "cj"', 'cj'))),
+                      limit: int = Query(50, description='Values to return, 200 or less.',
+                                         openapi_examples=ex(five=('Five values', 5), thirty=('Up to 30 values', 30)))):
+        """The most frequent values of the column, with their counts. `distinct` counts all distinct values of the column.
+        A number column also gives `min` and `max`. Example:
+        `/v1/tables/280d52b6-4c5e-489d-9b48-3dd8961f56e0/0/0/columns/judet_pj/values?limit=5`."""
+        return api.column_values(tid(rid, sheet, table), name, q or None, limit)
+
     @app.get('/v1/tables/{rid}/{sheet}/{table}/rows', tags=['3. Data'], summary='Rows of one table, with filters, sort and paging')
     def rows(request: Request, rid: str = RID, sheet: int = SHEET, table: int = TABLE,
              sort: str = Query(None, alias='_sort', description='A column name; a leading "-" sorts high to low.',
@@ -582,6 +670,9 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False):
 
     for r in sub.routes:                    # the /mcp route; its lifespan is run above
         app.router.routes.append(r)
+    if os.path.isdir(EXPLORER_DIR):         # last, so that it does not hide a route
+        app.add_middleware(ExplorerHeaders)
+        app.mount('/', StaticFiles(directory=EXPLORER_DIR, html=True), name='explorer')
     return app
 
 
