@@ -1,5 +1,25 @@
 # Activity
 
+## 2026-12-07 — Wave-1 parse and the API on real data (Opus)
+
+**Done**
+- `parse-tables.py` (v1) on the wave-1 mirror: 5,753 files in 18 min (1,089 s). `ok` 5,352 (93.0%), `no_table` 367, `error` 34 (32 DuckDB "Error when sniffing file", 2 CSV conversion errors). 27 resource folders hold no file (failed downloads); they are not in the catalog. Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-parsed/`.
+- `ok` share by real format: xlsx 94.4% (3,488 of 3,693), xls 88.4% (1,176 of 1,330), CSV 93.9% (601 of 640), ods 100% (87). Spike forecast for wave 1: 89%.
+- 14,580 tables, 8.3 million data rows, from 689 datasets of 60 organizations. Median table: 7 columns, 40 rows. Parquet 747 MB, 39% of the 1.93 GB source (spike: 17%).
+- Confidence: 0.9 or more 7,600 tables; 0.7-0.9 3,860; 0.5-0.7 2,589; under 0.5 531. So 79% of tables are 0.7 or more. 4,529 of 5,352 `ok` files have a table at 0.7 or more.
+- Issues: title rows 9,963 tables, blank header cells 4,559, merged header 3,069, notes below 2,791, totals row 2,718, multi-row header 1,324.
+- `api.py` on this output: startup 30.9 s for 14,580 views (USB disk). `/health` 11 ms; `/tables?q=buget` 26 ms; `/columns?q=siruta` 67 ms (33 columns); `/tables?column=cui` 0.6 s (28 tables); one `rows` call 36 ms; an SQL group-by on the school network 2025-2026 (18,022 rows) 7 ms. The SQL lock still refuses `/etc/passwd` and the catalog file.
+
+**Hard**
+- Our header equals the DataPusher header in only 44% of the 1,475 DataStore files (strict list equality); the spike gave 77%. The strict test counts trailing blank columns and "nr. crt." against "nr. crt" as different. After normalizing names, 855 are the same (58%).
+- The rest cuts both ways. Ours is better in at least 164: DataPusher took a code row (`c0, c1, …`) in 85, and it used the wrong code page (`judeþ`) in 79. Ours is worse in at least 222: we joined a section row into the header in 99 (`articol / cheltuieli de personal`, MS payments), and we gave no table in 123. 233 are mixed. Script: `q-dp3.py` in the session scratchpad; round 2 makes it `tools/compare-datapusher.py`.
+
+**Decided**
+- The DataPusher header is a check, not a ground truth. It is wrong in a known 11% of these files. Accuracy needs labels: round 2 labels 60 wave-1 files before it changes the parser. Cost of the alternative: tuning to DataPusher would copy its code-row and code-page errors.
+- Round 2 writes to a new folder (`data.gov.ro-parsed-v2/`). The API keeps serving v1, and the two catalogs compare directly. Cost: 0.75 GB more on geana (174 GB free).
+- Startup of 31 s is acceptable on the Mac. Lazy views stay a deploy prerequisite.
+- Parsed output on geana, next to the mirror, not on the Mac disk. The disk is the owner's choice for P10 data.
+
 ## 2026-12-07 — P10b wave-1 file mirror (Sonnet)
 
 **Done**
