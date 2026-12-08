@@ -1,5 +1,6 @@
 # Releases
 
+- v0.40.0 — 2026-12-08 — Wave 2: 12,806 more files, 55,446 tables (tier A 45.0%), 2,463 series; quality report and page data on wave 2.
 - v0.39.0 — 2026-12-08 — Question run 3 on P12b3 (v5): 58 of 60 by the grader, 60 of 60 by hand; 5 new backlog items from the agents.
 - v0.38.0 — 2026-12-08 — P13 page: `explorer/calitate/` (data quality of data.gov.ro, served at `/calitate/`), `tools/quality-page.py`; the same page as a claude.ai Data artifact.
 - v0.37.0 — 2026-12-08 — P12b3: MCP round 3 (hint when only totals rows match, `match` by content words, organization acronyms, `file` for one file of a series, shorter cards, `describe(detail="columns")`, `--rate-limit`); spec updated.

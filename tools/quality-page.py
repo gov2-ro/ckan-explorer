@@ -26,17 +26,25 @@ pct = lambda a, b: round(100.0 * a / b, 1) if b else None
 F = d['funnel']; S = {s['step'].split(' (')[0]: s for s in F['steps']}
 # 1. funnel of resources (files)
 lr = S['in download scope']['lost_reasons']
+since = d['meta'].get('since', '2025-01-01')
+LR = []
+for k, v in lr.items():
+    m = re.match(r'dataset has no resource created since (\d{4})', k)
+    LR.append('%s %s' % (ro(v), 'în seturi fără resursă nouă din ' + m.group(1) if m else {'known size over 10 MB': 'peste 10 MB', 'no URL': 'fără adresă'}.get(k, k)))
 dl = S['downloaded']['lost_reasons']; dl_large = sum(v for k, v in dl.items() if k.startswith('too_large'))
 pr = S['parsed with one table or more']['lost_reasons']
-pr_html = sum(v for k, v in pr.items() if 'html' in k); pr_docx = sum(v for k, v in pr.items() if 'docx' in k)
+PK = {}
+for k, v in pr.items():
+    c = ('pagini HTML' if 'html' in k else 'documente Word' if re.search(r':docx?\b', k) else 'nu se pot deschide' if ' error ' in k
+         else 'fără tabel' if k.endswith('no_table no_table') else 'alte formate (PDF, XML, arhive)')
+    PK[c] = PK.get(c, 0) + v
 w('funnel.tsv', ['ord', 'pas', 'resurse', 'pierdute', 'motiv'], [
  [1, 'Resurse în catalog', S['resources']['count'], '', ''],
  [2, 'Declarate tabelare (CSV, XLS, XLSX, ODS)', S['tabular resources']['count'], S['tabular resources']['lost_before'], 'alte formate: XML, PDF, TXT, NetCDF și altele'],
- [3, 'În valul 1 (set cu resursă nouă din 2025, fișier sub 10 MB)', S['in download scope']['count'], S['in download scope']['lost_before'],
-  '%s în seturi fără resursă nouă din 2025; %s peste 10 MB; %s fără adresă' % (ro(lr['dataset has no resource created since 2025-01-01']), ro(lr['known size over 10 MB']), ro(lr['no URL']))],
+ [3, ('De descărcat (fișier sub 10 MB)' if since[:4] <= '1900' else 'De descărcat (set cu resursă nouă din %s, fișier sub 10 MB)' % since[:4]), S['in download scope']['count'], S['in download scope']['lost_before'], '; '.join(LR)],
  [4, 'Descărcate', S['downloaded']['count'], S['downloaded']['lost_before'], '%d prea mari; %d erori HTTP sau de rețea' % (dl_large, S['downloaded']['lost_before'] - dl_large)],
  [5, 'Citite, cu cel puțin un tabel', S['parsed with one table or more']['count'], S['parsed with one table or more']['lost_before'],
-  '%d fără tabel; %d pagini HTML; %d DOCX' % (S['parsed with one table or more']['lost_before'] - pr_html - pr_docx, pr_html, pr_docx)]])
+  '; '.join('%s %s' % (ro(v), k) for k, v in sorted(PK.items(), key=lambda x: -x[1]))]])
 # 2. tiers by kind
 KIND = {'data': 'date', 'lookup': 'nomenclator', 'layout': 'machetă', 'fragment': 'fragment', 'text': 'text'}
 kt = {}
@@ -51,7 +59,7 @@ RS = [(r'^B: confidence|^C: confidence', 'Scor de încredere sub prag'),
       (r'columns are dates|years_as_columns|headers are periods', 'Ani, luni sau date ca nume de coloane'),
       (r'^lookup:', 'Nomenclator, fără valori măsurate'), (r'transposed', 'Tabel transpus'),
       (r'merged cell', 'Celulă comasată necompletată'), (r'taken from a data row', 'Antet luat dintr-un rând de date'),
-      (r'have no header', 'Coloane fără antet'), (r'amounts as text', 'Sume scrise ca text'),
+      (r'have no header', 'Coloane fără antet'), (r'^text:', 'Text lung, puține numere'), (r'amounts as text', 'Sume scrise ca text'),
       (r'ambiguous numbers', 'Numere ambigue (virgulă sau punct)'), (r'lost letter', 'Litere pierdute în antet')]
 st = S['tier A tables']; agg = {}
 for k, v in st['lost_reasons'].items():
@@ -93,10 +101,11 @@ w('series.tsv', ['metric', 'valoare'], [[k, v] for k, v in [
  ('grupuri_fisiere_identice', df['groups']), ('fisiere_in_plus', df['surplus_files']), ('membri_perioada_dubla', s['duplicate_period_members']),
  ('membri_continut_repetat', s['repeated_content_members']), ('serii_cu_continut_repetat', s['series_with_repeated_content'])]])
 ex = [e for e in h['examples'] if e['members'] >= 5][:4]
+ORGT = {o['organization']: o['title'] for o in d['organizations']['all']}
 def ch(x):
     a, c = x.split(': ', 1); return {'added': '+ ', 'removed': '− ', 'renamed': '~ '}.get(a, a + ' ') + c
 w('drift-examples.tsv', ['serie', 'organizatie', 'membri', 'de_la', 'pana_la', 'schimbari', 'url'],
-  [[e['title'], e['organization'], e['members'], e['first_period'], e['last_period'], ' · '.join(ch(x) for x in e['drift'][:4]), e['example_url']] for e in ex])
+  [[e['title'], ORGT.get(e['organization'], e['organization']), e['members'], e['first_period'], e['last_period'], ' · '.join(ch(x) for x in e['drift'][:4]), e['example_url']] for e in ex])
 # 7. freshness
 fr = d['freshness']; yrs = sorted(set(fr['resources_by_last_modified_year']) | set(fr['datasets_by_latest_update_year']))
 w('freshness.tsv', ['an', 'resurse_modificate', 'seturi_ultima_actualizare'],
@@ -105,17 +114,24 @@ w('freshness.tsv', ['an', 'resurse_modificate', 'seturi_ultima_actualizare'],
 fm = d['formats']; KN = {'XLSX -> xls': 'etichetă XLSX, fișier XLS', 'XLS -> xlsx': 'etichetă XLS, fișier XLSX', 'XLSX -> ods': 'etichetă XLSX, fișier ODS',
  'CSV -> xlsx': 'etichetă CSV, fișier XLSX', 'XLS -> text': 'etichetă XLS, fișier text', 'CSV -> html': 'etichetă CSV, pagină HTML',
  'XLSX -> docx': 'etichetă XLSX, fișier DOCX', 'XLS -> html': 'etichetă XLS, pagină HTML'}
-w('format-labels.tsv', ['tip', 'fisiere'], [[KN.get(k, k), v] for k, v in sorted(fm['wrong_label_by_kind'].items(), key=lambda x: -x[1])])
+DET = {'xls': 'fișier XLS', 'xlsx': 'fișier XLSX', 'ods': 'fișier ODS', 'text': 'fișier text (CSV)', 'html': 'pagină HTML', 'doc': 'document Word',
+       'docx': 'document Word', 'pdf': 'fișier PDF', 'xml': 'fișier XML', 'zip-bad': 'arhivă stricată'}
+kinds = sorted(fm['wrong_label_by_kind'].items(), key=lambda x: -x[1])
+rows = [[KN.get(k) or 'etichetă %s, %s' % (k.split(' -> ')[0], DET.get(k.split(' -> ')[-1], k.split(' -> ')[-1])), v] for k, v in kinds[:8]]
+if kinds[8:]:
+    rows.append(['alte combinații', sum(v for _, v in kinds[8:])])
+w('format-labels.tsv', ['tip', 'fisiere'], rows)
 ce = fm['csv_encoding']['counts']; EN = {'ascii only': 'doar ASCII', 'not utf-8 (single-byte code page, for example cp1250)': 'nu este UTF-8 (de exemplu cp1250)',
- 'utf-8 with BOM': 'UTF-8 cu BOM', 'utf-8': 'UTF-8 fără BOM'}
+ 'utf-8 with BOM': 'UTF-8 cu BOM', 'utf-8': 'UTF-8 fără BOM', 'utf-16': 'UTF-16'}
 w('csv-encoding.tsv', ['codificare', 'fisiere'], [[EN.get(k, k), v] for k, v in sorted(ce.items(), key=lambda x: -x[1])])
 # 9. usability
 SP = {'fresh-seed19': 'Eșantion nou (parser v5)', 'holdout-seed17': 'Eșantion de control (v5)', 'holdout-seed13': 'Eșantion de control (parser vechi)', 'tuning-seed11': 'Eșantion de reglaj (parser vechi)'}
 w('labels.tsv', ['esantion', 'tabele', 'da', 'partial', 'nu', 'procent_da'],
   [[SP.get(l['split'], l['split']), l['sample_size'], l['counts'].get('yes', 0), l['counts'].get('partly', 0), l['counts'].get('no', 0), l['yes_share']] for l in d['usability']['tier_a_labels']])
-HAND = {'2026-12-08-v4-sonnet': 37, '2026-12-08-v5-sonnet': 56}
+HAND = {'2026-12-08-v4-sonnet': 37, '2026-12-08-v5-sonnet': 56, '2026-12-08-v5-p12b3-sonnet': 60}   # right by hand, from docs/ACTIVITY.md
+RUN = {'2026-12-08-v4-sonnet': '1 (parser v4)', '2026-12-08-v5-sonnet': '2 (parser v5)', '2026-12-08-v5-p12b3-sonnet': '3 (MCP P12b3)'}
 w('question-runs.tsv', ['rulare', 'intrebari', 'corecte_de_mana', 'procent', 'apeluri_medii'],
-  [[r['run'].replace('2026-12-08-', '').replace('-sonnet', ''), r['questions'], HAND.get(r['run'], r['right_by_grader']), pct(HAND.get(r['run'], r['right_by_grader']), r['questions']), r['tool_calls_mean']] for r in d['usability']['question_runs']])
+  sorted([[RUN.get(r['run'], r['run']), r['questions'], HAND.get(r['run'], r['right_by_grader']), pct(HAND.get(r['run'], r['right_by_grader']), r['questions']), r['tool_calls_mean']] for r in d['usability']['question_runs']]))
 # 10. licences
 LI = {'none': 'fără licență', 'License Not Specified': 'licență nespecificată'}
 w('licences.tsv', ['licenta', 'seturi'], [[LI.get(k, k), v] for k, v in sorted(d['licences']['datasets_by_licence'].items(), key=lambda x: -x[1])])

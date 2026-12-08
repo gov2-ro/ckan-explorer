@@ -1,5 +1,35 @@
 # Activity
 
+## 2026-12-08 — Wave 2: download, parse, enrich, quality report (Opus)
+
+**Done**
+- **Download.** `mirror-files.py --since 1900-01-01 --sleep 0.5`: 13,310 attempts into a staging folder. 12,806 ok, 311 too large, 188 network errors, 5 HTTP errors; 2.8 GB. 5,753 wave-1 files were skipped as unchanged.
+- **Merge.** 12,806 resource folders moved into `data.gov.ro-mirror/`; no wave-1 folder was replaced. The old manifest is `manifest-w1.jsonl`; `manifest.jsonl` now has 19,091 lines.
+- **Parse** into `data.gov.ro-parsed-w2/` (a copy of v5, so only new files were read): 2,504 s. 12,583 ok, 202 with no table, 21 errors, 27 folders with no file. Tables: 16,530 → 55,446. 1.2 GB with the series files.
+- **Enrich** with `--keys-from` the v5 `series-keys.csv`: 438 s. Tier A 24,968 (45.0%), B 14,474, C 16,004. Series 2,463 with 28,187 members; 565 of 566 v5 keys kept; 153 series files written.
+- **Ground truth.** The SQL of the 60 questions gives the same result on v5 and on w2 (60 of 60).
+- **Quality report** on w2 (`docs/quality/quality-w2.json`, 60 s) and the page data in `explorer/calitate/csv/`. The page text no longer says "valul 1".
+
+| Measure | Wave 1 | Waves 1 and 2 |
+|---|---|---|
+| Datasets with a downloaded file | 771 (14.6%) | 4,479 (84.9%) |
+| Files read, one table or more | 5,708 | 18,291 |
+| Tables | 16,530 | 55,446 |
+| Tier A share | 53.5% | 45.0% |
+| Organizations with tier-A tables | 56 | 104 |
+| Files with a wrong format label | 67 (1.2%) | 725 (3.9%) |
+| CSV files that are not UTF-8 | 182 of 640 (28%) | 429 of 2,215 (19%) |
+| MDRAP share of all tables | 33.8% | 40.1% |
+
+**Hard**
+- Older files are worse: the tier-A share falls from 53.5% to 45.0%, and wrong format labels triple. "XLS" on a text file (247) is new in wave 2.
+- 21 old XLS files fail in the Excel reader ("Cannot detect file format").
+- The tier-A hand labels come from wave 1 only. The page now says so.
+
+**Decided**
+- **The repo page shows wave 2; the shared artifact keeps wave 1 until the owner says yes.** The owner logged off, and the artifact is shared by link. Cost of waiting: the artifact shows older numbers until the morning.
+- **`tools/quality-page.py` takes the labels from the report**, not from wave-1 text (scope label, losses, format kinds, run names). Cost of fixed text: wrong labels at each new wave.
+
 ## 2026-12-08 — Question run 3 on P12b3 (v5 data, 6 blind Sonnet agents)
 
 **Done**

@@ -1,5 +1,7 @@
 # Data quality of data.gov.ro: findings
 
+> This text covers wave 1 (771 datasets, parser v5). The numbers of waves 1 and 2 (4,479 datasets) are in `docs/quality/quality-w2.json` and on the page `explorer/calitate/` (served at `/calitate/`).
+
 Date: 2026-12-08. Parser v5 (wave 1 only). All numbers come from `docs/quality/quality-v5.json`, made by `tools/quality-report.py`. Run the script again after each wave and each parser version, then update the numbers here.
 
 A low score in this document is a fact about the files. It is not a judgement of the people who publish them.

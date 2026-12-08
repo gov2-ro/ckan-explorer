@@ -28,8 +28,8 @@
 <div class="q">
 <header id="sus">
   <h1>Calitatea datelor pe data.gov.ro</h1>
-  <p class="q-lead" data-read lang="ro">Primul val a citit <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=citite" data-de>—</b> fișiere tabelare. Ele conțin <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=tabele" data-de>—</b> tabele, iar <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=procent_a" data-f="pct">—</b> dintre ele sunt gata pentru API, la nivelul A. Restul au nevoie de reparații la sursă sau de verificare.</p>
-  <p class="q-note">Acoperire: valul 1, adică <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=seturi_descarcate" data-de>—</b> seturi de date (<b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=procent_seturi_descarcate" data-f="pct">—</b> din <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=seturi">—</b>) cu o resursă nouă în 2025 sau 2026. Valul 2 aduce toate fișierele tabelare sub 10 MB și este în lucru. Catalog citit la <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=data_raport" data-f="text">—</b>.</p>
+  <p class="q-lead" data-read lang="ro">Am citit <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=citite" data-de>—</b> fișiere tabelare. Ele conțin <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=tabele" data-de>—</b> tabele, iar <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=procent_a" data-f="pct">—</b> dintre ele sunt gata pentru API, la nivelul A. Restul au nevoie de reparații la sursă sau de verificare.</p>
+  <p class="q-note">Acoperire: toate fișierele tabelare sub 10 MB din catalog. <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=seturi_descarcate" data-de>—</b> seturi de date (<b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=procent_seturi_descarcate" data-f="pct">—</b> din <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=seturi">—</b>) au cel puțin un fișier citit. Catalog citit la <b data-draw="v" data-source="summary" data-field="valoare" data-where="metric=data_raport" data-f="text">—</b>.</p>
 </header>
 
 <section class="q-kpis" id="cifre">
@@ -85,7 +85,7 @@
       <li>API-ul unește tabelele unei serii după coloană. O coloană redenumită puțin rămâne aceeași coloană. O coloană care lipsește dintr-un fișier dă celule goale, nu o eroare. Răspunsul spune ce coloane s-au schimbat.</li>
       <li>Găsim și dublurile: <b data-draw="v" data-source="series" data-field="valoare" data-where="metric=grupuri_fisiere_identice" data-de>—</b> grupuri de fișiere identice, cu <b data-draw="v" data-source="series" data-field="valoare" data-where="metric=fisiere_in_plus" data-de>—</b> fișiere în plus. <b data-draw="v" data-source="series" data-field="valoare" data-where="metric=membri_continut_repetat" data-de>—</b> tabele repetă rânduri din alt tabel al seriei, în <b data-draw="v" data-source="series" data-field="valoare" data-where="metric=serii_cu_continut_repetat" data-de>—</b> serii.</li>
     </ul>
-    <p class="q-muted">Limită: o redenumire mare apare ca o coloană eliminată și una adăugată. Un antet schimbat mult poate rupe seria în două, ca la „Proiecte contractate” mai jos.</p>
+    <p class="q-muted">Limită: o redenumire mare apare ca o coloană eliminată și una adăugată. Un antet schimbat mult poate rupe seria în două.</p>
   </div>
   <div>
     <h3 class="q-mt">Exemple de antet schimbat</h3>
@@ -128,7 +128,7 @@
 <section class="q-two even" id="utilizabil">
   <div>
     <h2>Cât de bune sunt tabelele de nivel A</h2>
-    <p class="q-muted">Un om a deschis tabele de nivel A alese la întâmplare și a notat dacă se pot folosi. Eșantioanele sunt mici; cele vechi folosesc un parser mai vechi.</p>
+    <p class="q-muted">Un om a deschis tabele de nivel A alese la întâmplare și a notat dacă se pot folosi. Eșantioanele sunt mici și vin doar din fișierele din 2025–2026; cele vechi folosesc un parser mai vechi.</p>
     <div class="q-rows dash-skeleton" data-draw="labels" data-source="labels"></div>
     <div class="q-legend"><span><i class="q-sw q-ok"></i>da</span><span><i class="q-sw q-warn"></i>parțial</span><span><i class="q-sw q-bad"></i>nu</span></div>
   </div>
@@ -163,7 +163,7 @@
 <details id="metoda">
   <summary>Metodă și surse</summary>
   <ul>
-    <li>Sursa: catalogul CKAN al data.gov.ro (toate seturile și resursele) și fișierele descărcate în valul 1. Scriptul <code>tools/quality-report.py</code> scoate toate cifrele.</li>
+    <li>Sursa: catalogul CKAN al data.gov.ro (toate seturile și resursele) și toate fișierele tabelare sub 10 MB, descărcate în decembrie 2026. Scriptul <code>tools/quality-report.py</code> scoate toate cifrele.</li>
     <li>Nivelul A înseamnă: tabel de date sau nomenclator, scor de încredere peste prag, fără un motiv de excludere. Nivelul B: tabel bun, dar cu un motiv de verificare. Nivelul C: fragment, foaie de prezentare sau scor mic.</li>
     <li>Defectele se suprapun. Unele, ca rândurile de titlu, sunt deja reparate de parser și nu mai apar în date.</li>
     <li>Coloanele „stare” și „ce face parserul” sunt o clasificare făcută de mână, după codul parserului.</li>
