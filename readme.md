@@ -4,7 +4,8 @@ Python scripts that collect dataset metadata from public CKAN open-data portals.
 who publishes, and when.
 
 The data.gov.ro data API (file mirror, parsed tables, REST API, MCP, explorer) moved to
-[gov2-ro/data.gov.ro](https://github.com/gov2-ro/data.gov.ro) on 2026-12-08. Background: [CKAN data analyzer](https://docs.google.com/document/d/1Emrco1IWSVUrHCGGPlFBf8qqCEucECJi/).
+[gov2-ro/data.gov.ro](https://github.com/gov2-ro/data.gov.ro) on 2026-12-08.
+[gov2-ro/data.gov2.ro](https://github.com/gov2-ro/data.gov2.ro) aggregates the data of several gov2 projects; data.gov.ro is its first source. Background: [CKAN data analyzer](https://docs.google.com/document/d/1Emrco1IWSVUrHCGGPlFBf8qqCEucECJi/).
 
 All scripts use the standard library, except `fetch-datasets.py` (needs `requests` and `tqdm`).
 
