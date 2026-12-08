@@ -228,12 +228,13 @@ def org_aliases(title):
 
 def query_words(query):
     """The content words of a query as (normalized word, pattern, SQL function). A word of 4 letters or fewer matches as a whole word;
-    a longer word loses its last 2 letters (consulare -> consula). Words of under 3 letters and stop words are left out."""
+    a longer word loses its last 2 letters, but keeps 5 letters or more (consulare -> consula, someri -> somer, judet -> judet).
+    A stem of 4 letters matched too much (Opus, 2026-12-08: `some` found "Someș" before "șomeri"). Words of under 3 letters and stop words are left out."""
     words, seen = [], set()
     for w in re.split(r'[^\w]+', strip_text(query)):          # accents first: `România` must not split at the `â`
         if len(w) >= 3 and w not in STOP_WORDS and w not in seen:      # a word that repeats counts once (P12b4)
             seen.add(w)
-            words.append((w, '(^|[^a-z0-9])%s([^a-z0-9]|$)' % re.escape(w), 'regexp_matches') if len(w) <= 4 else (w, w[:max(4, len(w) - 2)], 'contains'))
+            words.append((w, '(^|[^a-z0-9])%s([^a-z0-9]|$)' % re.escape(w), 'regexp_matches') if len(w) <= 4 else (w, w[:max(5, len(w) - 2)], 'contains'))
     return words
 
 

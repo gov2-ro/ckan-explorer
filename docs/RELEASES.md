@@ -1,5 +1,6 @@
 # Releases
 
+- v0.45.1 — 2026-12-08 — Search stems keep 5 letters or more (`someri` no longer finds "Someș"); the refresh preflight checks the API packages.
 - v0.45.0 — 2026-12-08 — P12d: one refresh command (`tools/refresh.py`, `tools/check-ground-truth.py`); `mirror-files.py` skips unchanged failed files (`--retry-failed`).
 - v0.44.0 — 2026-12-08 — P10e2: key columns in the API and the MCP (`county`, `cui`, `siruta` filters; `/v1/keys/county`, `/v1/keys/cui`; keys in the bundle); a lost letter in a county name resolves.
 - v0.43.0 — 2026-12-08 — P12b4: MCP round 4 (weighted search with cell values, folded text filters, registers, month-quarter periods, count_distinct, having, same-title cards, catalog memory limit).
