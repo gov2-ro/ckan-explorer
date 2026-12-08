@@ -5,7 +5,7 @@ Usage: python3 tools/build-bundle.py --parsed DIR --out DIR      (needs duckdb)
 The bundle holds the tier-A tables and every table that is a member of a series, of any tier.
 Without the tier-B members, many series lose files and their answers change.
 It has: tables/ (Parquet, same relative paths), series/ (the materialized series), a filtered catalog.duckdb
-(tables, resources, columns; no datapusher), a filtered enrich.duckdb (all four tables), a filtered valhay.duckdb (P12b4, when the source has one) and bundle.json.
+(tables, resources, columns; no datapusher), a filtered enrich.duckdb (all four tables), a filtered valhay.duckdb (P12b4, when the source has one), a filtered keys.duckdb (P10e2, when the source has one: all four tables; `cui_names` only for the tax IDs that remain) and bundle.json.
 The output folder must not exist. The source folder is read only.
 """
 import argparse, datetime, json, os, shutil, subprocess, sys, time
@@ -80,6 +80,15 @@ def build(parsed, out):
         con.execute('create table ov.vals as select * from sv.vals where table_id in (select table_id from ids)')
         con.execute('create table ov.registers as select * from sv.registers where series_id in (select series_id from se.series_members where table_id in (select table_id from ids))')
         con.execute('detach ov')
+    src_ky = os.path.join(parsed, 'keys.duckdb')
+    if os.path.isfile(src_ky):       # P10e2: the key columns and values of the bundled tables; the names of the tax IDs that remain; the provenance of the references
+        con.execute('attach %s as sk (read_only)' % q(src_ky))
+        con.execute('attach %s as ok' % q(os.path.join(out, 'keys.duckdb')))
+        for name in ('key_columns', 'key_values'):
+            con.execute('create table ok.%s as select * from sk.%s where table_id in (select table_id from ids)' % (name, name))
+        con.execute("create table ok.cui_names as select * from sk.cui_names where cui in (select distinct try_cast(value as bigint) from ok.key_values where key = 'cui')")
+        con.execute('create table ok.refs as select * from sk.refs')
+        con.execute('detach ok')
     con.close()
     try:
         commit = subprocess.run(['git', '-C', os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rev-parse', '--short', 'HEAD'],

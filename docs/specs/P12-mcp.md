@@ -87,6 +87,27 @@ Every answer carries the source URLs, the licence and a citation sentence.
 | `query` | `having` | A list of filters on aggregate names and group columns (`eq ne gt ge lt le in`). It needs aggregates or `group_by`. |
 | `query`, `column_values` | register | A register without a period, a `file` or `members="all"`: reads the newest file only. A caveat (`register_note`) names the period and the file. |
 
+### Additions of P10e2 (2026-12-08)
+
+`api.py` attaches `keys.duckdb` (from `link-keys.py`; see `docs/specs/P10e-key-columns.md`) read only when the file exists. Without it, the API works as before; the new arguments refuse with the code `keys_unavailable`, and `/v1/health` shows `keys: false`.
+
+| Tool | Argument or field | Meaning |
+|---|---|---|
+| `describe` | `key`, `resolved_share` | A key column shows its kind (`county`, `cui`, `siruta`) and the share of its distinct values that resolve to a code. In a series, `resolved_share` is the mean over the member files, and `key_files` is the number of files with the key column. |
+| `describe` | `county_codes` | A county column shows the codes found, up to 42 (full detail only). |
+| `find_data` | `county`, `cui` | A county code or name (`CJ`, `Cluj`, `Jud. Cluj`; folded), or a tax ID (`4305857`, `RO 4305857`). A card stays when its table, or a file of its series, has the value in `key_values`. The answer has `key_filters`. Two arguments both must hold. |
+| `query` | `county`, `cui`, `siruta` | The API turns each one into `column IN (raw values)` on the key column, with the raw values of `key_values`, cast to the column type (a DOUBLE column holds `12.0`). In a series, each file uses its own key column and raw values. `filters_applied` shows `raw_values` (up to 10) and, for a series, `files_with_value`. |
+| `query` | `key_column` | Names the column when the table has two key columns of one kind (for example `judet` and `judet_autoritate`). |
+| `query` | refusals | `no_key_column`: the table has no column of that kind (the hint names its columns). `key_column_needed`: two or more columns of that kind. `unknown_county`, `bad_value`: the value does not resolve. |
+| `query` | caveats | A series: the number of files without the key column (they give no rows). A key column that resolves less than 99.5% of its values: rows with an unresolved value are not in the filter. |
+| `column_values` | `code`, `key` | On a key column, each value shows its code (`null` when it does not resolve). |
+
+REST: `GET /v1/keys/county/{code}` and `GET /v1/keys/cui/{cui}` list the tables and series that have the value (`tables`, `series`, `files_in_series`, `items` with `type`, `id`, `title`, `organization`, `rows`, `tier`, `link`, `rows_link`; paged by `limit` and `offset`, `tier=A,B` filter). `rows` is the size of the table (for a series, of the files with the value), not the count of rows with the value. For a tax ID the answer also has `institution` (name, county, `institutii-publice` id) when `cui_names` has it, and `names_source`: "Institution names: institutii-publice (org.gov2.ro)". Both endpoints count in the per-client rate limit.
+
+The county name map (folded raw value to code) is read from `key_values` on first use, not from `core-assets`: the bundle then needs no reference file. A name that no table writes does not resolve; a code always does.
+
+Bundle: `tools/build-bundle.py` copies `keys.duckdb` filtered to the bundled tables (all four tables; `cui_names` only for the tax IDs that remain).
+
 `--catalog-memory-limit` (default 512MB) bounds the DuckDB connection of the catalog and the search texts; `--memory-limit` bounds the SQL connection.
 
 Without `valhay.duckdb` the search has no cell values and no series is a register. The file is a new input of the bundle (`tools/build-bundle.py` copies it).

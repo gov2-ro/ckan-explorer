@@ -109,8 +109,11 @@ A *series* joins them, one file for each period; a renamed or added column is to
 - The id of a series is a key of 10 hex characters. It stays the same when a new period file joins the series.
 - The SQL view of a series is `s_<key>`. It exists after the first call that uses the series (the first call takes longer, except for a series with 30 or more files: enrich writes it to one Parquet file).
 
+**5b. Keys.** A county, a tax ID or a SIRUTA code is written in many ways. When the server has `keys.duckdb`:
+{link('/v1/keys/county/CJ')} lists the tables and series that have rows for Cluj; `/v1/keys/cui/<tax ID>` lists those that name one institution.
+
 **6. Use it from an AI assistant.** The MCP endpoint `/mcp` (streamable HTTP) has five tools:
-`find_data` (series and tier-A tables), `describe`, `column_values`, `query` (filters, period, group by, aggregates; totals rows out by default) and `run_sql`.
+`find_data` (series and tier-A tables; `county` and `cui` keep the cards that have the value), `describe`, `column_values`, `query` (filters, `county`, `cui`, `siruta`, period, group by, aggregates; totals rows out by default) and `run_sql`.
 Each answer has a source block and a citation sentence (`lang`: `ro` or `en`). The client `tools/mcp-call.py` calls a tool from the shell.
 
 ## Source and confidence
@@ -315,6 +318,7 @@ class Api:
         self._load_datasets(catalog)
         self._attach_enrich()
         self._attach_vals()
+        self._attach_keys()
         self.hay_ready = False
         self.df_cache = {}             # (pattern, SQL function) of a query word -> number of cards with the word (P12b4)
         self.n_docs = None
@@ -379,6 +383,209 @@ class Api:
         if self.has_vals:
             self.main.execute("attach '%s' as vh (read_only)" % path.replace("'", "''"))
             self.registers = {r[0]: r[1] for r in self.main.execute('select series_id, overlap from vh.registers where is_register').fetchall()}
+
+    # ---------------------------------------------------------------- keys (P10e2)
+    def _attach_keys(self):
+        """Attaches keys.duckdb (link-keys.py: county, tax-ID and SIRUTA columns, and how each raw value maps to a code) read only. Without the file the key arguments refuse (P10e2)."""
+        path = os.path.join(self.parsed, 'keys.duckdb')
+        self.has_keys = os.path.isfile(path)
+        self.key_cache = {}            # target id -> key columns, once computed
+        self.county_maps = None        # (codes, folded name -> code), loaded on first use
+        self.county_lock = threading.Lock()
+        if self.has_keys:
+            self.main.execute("attach '%s' as ky (read_only)" % path.replace("'", "''"))
+
+    def need_keys(self):
+        if not self.has_keys:
+            raise Refusal('keys_unavailable', ('this server has no keys.duckdb: county, cui and siruta filters are not available', 'acest server nu are keys.duckdb: filtrele county, cui și siruta nu sunt disponibile'),
+                          ('filter the key column by hand: call describe, then column_values for the exact values', 'filtrează coloana-cheie manual: apelează describe, apoi column_values pentru valorile exacte'))
+
+    def _county_maps(self):
+        with self.county_lock:
+            if self.county_maps is None:
+                best = {}
+                for r in self.cat("select raw, value, count(*) as n from ky.key_values where key='county' group by 1, 2"):
+                    raw, val, n = r['raw'], r['value'], r['n']
+                    f = fold(raw)
+                    if f and not f.isdigit() and n > best.get(f, (None, 0))[1]:
+                        best[f] = (val, n)
+                codes = {r['value'] for r in self.cat("select distinct value from ky.key_values where key='county'")}
+                self.county_maps = (codes, {k: v[0] for k, v in best.items()})
+            return self.county_maps
+
+    def key_value(self, kind, v):
+        """The canonical value of a key from what a user writes: a county code or name (CJ, Cluj, Jud. Cluj), a tax ID (RO 4305857), a SIRUTA code."""
+        self.need_keys()
+        if kind == 'county':
+            codes, names = self._county_maps()
+            f = re.sub(r'^(judetul|municipiul|jud\.?)\s+', '', fold(v))
+            if f.upper() in codes:
+                return f.upper()
+            if f in names:
+                return names[f]
+            raise Refusal('unknown_county', 'no county %r' % str(v)[:40], ('use a county code (%s) or a name such as Cluj' % ' '.join(sorted(codes)), 'folosește un cod de județ (%s) sau un nume, de exemplu Cluj' % ' '.join(sorted(codes))))
+        s = re.sub(r'\s+', '', str(v)).upper()
+        if kind == 'cui':
+            s = re.sub(r'^RO', '', s)
+        s = re.sub(r'\.0$', '', s)
+        if not s.isdigit() or not (2 <= len(s) <= 10 if kind == 'cui' else 1 <= len(s) <= 7):
+            raise Refusal('bad_value', 'bad %s value %r' % (kind, str(v)[:40]), ('a tax ID has 2 to 10 digits (RO is allowed); a SIRUTA code is a number', 'un CUI are 2-10 cifre (RO este permis); un cod SIRUTA este un număr'))
+        return str(int(s))
+
+    def key_cols(self, tg):
+        """The key columns of a target: {(view column, key): {table id: (source column, resolved_share)}}. In a series, the members' columns map to the canonical names."""
+        if not self.has_keys:
+            return {}
+        if tg['id'] in self.key_cache:
+            return self.key_cache[tg['id']]
+        if tg['type'] == 'table':
+            tids, canon = [tg['id']], None
+        else:
+            tids = [m['table_id'] for m in tg['members'] if not m['duplicate_of']]
+            canon = {(r['table_id'], r['source_name']): r['canonical'] for r in self.cat('select canonical, table_id, source_name from en.series_columns where series_id=?', [tg['id']])}
+        out = {}
+        for r in self.cat('select table_id, "column" as col, key, resolved_share from ky.key_columns where list_contains(?, table_id)', [tids]):
+            c = r['col'] if canon is None else canon.get((r['table_id'], r['col']))
+            if c is None:
+                continue
+            if canon is not None and c in META_COLS:
+                c += '_data'
+            out.setdefault((c, r['key']), {})[r['table_id']] = (r['col'], r['resolved_share'])
+        self.key_cache[tg['id']] = out
+        return out
+
+    def key_filter(self, tg, kind, value, key_column, lang):
+        """The WHERE part for a key filter: the raw values of keys.duckdb that map to the value, in the key column of the table, or in the key column of each member of a series.
+        Returns (sql, params, applied entry, caveats)."""
+        cols = dict(tg['cols'])
+        cand = {c: m for (c, k), m in self.key_cols(tg).items() if k == kind}
+        label = {'county': 'county', 'cui': 'tax ID (cui)', 'siruta': 'SIRUTA'}[kind]
+        if key_column and key_column in cand:
+            cand = {key_column: cand[key_column]}
+        elif key_column and len(cand) > 1:
+            raise Refusal('key_column', 'key_column %r is no %s column of this %s' % (str(key_column)[:40], label, tg['type']), ('use one of: %s' % ', '.join(sorted(cand)), 'folosește una din: %s' % ', '.join(sorted(cand))))
+        if not cand:
+            others = sorted({c for (c, k) in self.key_cols(tg)})
+            raise Refusal('no_key_column', 'this %s has no %s column' % (tg['type'], label),
+                          ('filter with filters on a column of the table instead (call describe: %s)%s' % (', '.join(c[0] for c in tg['cols'][:12]), '; its key columns are: %s' % ', '.join(others) if others else ''),
+                           'filtrează cu filters pe o coloană a tabelului (apelează describe: %s)%s' % (', '.join(c[0] for c in tg['cols'][:12]), '; coloanele-cheie sunt: %s' % ', '.join(others) if others else '')))
+        if len(cand) > 1:
+            raise Refusal('key_column_needed', 'this %s has %d %s columns: %s' % (tg['type'], len(cand), label, ', '.join(sorted(cand))),
+                          ('call again with key_column set to one of them', 'apelează din nou cu key_column setat la una dintre ele'))
+        col, members = next(iter(cand.items()))
+        ty = cols[col]
+        rows = self.cat('select table_id, "column" as col, raw from ky.key_values where key=? and value=? and list_contains(?, table_id)', [kind, value, list(members)])
+        per = {}                      # table id -> set of literals
+        raws = []
+        for r in rows:
+            if members[r['table_id']][0] != r['col']:
+                continue
+            try:
+                lit = int(float(r['raw'])) if ty == 'BIGINT' and float(r['raw']) == int(float(r['raw'])) else float(r['raw']) if ty == 'DOUBLE' else r['raw'] if ty == 'VARCHAR' else None
+            except ValueError:
+                lit = None
+            if lit is None:
+                continue
+            per.setdefault(r['table_id'], set()).add(lit)
+            if r['raw'] not in raws:
+                raws.append(r['raw'])
+        q = qid(col)
+        if tg['type'] == 'table':
+            lits = sorted(per.get(tg['id'], ()), key=str)
+            sql, params = ('%s in (%s)' % (q, ','.join('?' * len(lits))), lits) if lits else ('false', [])
+        else:
+            groups = {}
+            for tid, lits in per.items():
+                groups.setdefault(tuple(sorted(lits, key=str)), []).append(tid)
+            parts, params = [], []
+            for lits, tids in groups.items():
+                parts.append('(table_id in (%s) and %s in (%s))' % (','.join('?' * len(tids)), q, ','.join('?' * len(lits))))
+                params += sorted(tids) + list(lits)
+            sql = '(' + ' or '.join(parts) + ')' if parts else 'false'
+        applied = {'column': col, 'op': 'in', 'key': kind, 'value': value, 'raw_values': raws[:10], 'raw_values_count': len(raws)}
+        cav = []
+        low = [members[t][1] for t in members if members[t][1] is not None and members[t][1] < 0.995]
+        if low:
+            cav.append(tr(lang, 'In %d of the files that have this key column, some values do not resolve to a code (lowest share %.0f%%, for example a misspelled name): rows with such a value are not in the filter. Call column_values to see the codes.' % (len(low), 100 * min(low)),
+                          'În %d din fișierele cu această coloană-cheie, unele valori nu se rezolvă la un cod (cea mai mică pondere %.0f%%, de exemplu un nume scris greșit): rândurile cu o asemenea valoare nu sunt în filtru. Apelează column_values ca să vezi codurile.' % (len(low), 100 * min(low))))
+        if tg['type'] == 'series':
+            n_all = len([m for m in tg['members'] if not m['duplicate_of']])
+            applied['files_with_value'] = len(per)
+            if len(members) < n_all:
+                cav.append(tr(lang, '%d of %d files have no %s column and give no rows for this filter.' % (n_all - len(members), n_all, label),
+                              '%d din %d fișiere nu au coloană %s și nu dau rânduri pentru acest filtru.' % (n_all - len(members), n_all, label)))
+        return sql, params, applied, cav
+
+    def key_tables(self, kind, value):
+        return [r['table_id'] for r in self.cat('select distinct table_id from ky.key_values where key=? and value=?', [kind, value])]
+
+    def key_sets(self, kind, value):
+        """(table ids, series ids) that have rows with the key value."""
+        tids = self.key_tables(kind, value)
+        sids = [r['series_id'] for r in self.cat('select distinct series_id from en.series_members where list_contains(?, table_id)', [tids])] if tids else []
+        return set(tids), set(sids)
+
+    def annotate_keys(self, tg, columns, codes=False):
+        """Adds `key` and `resolved_share` to the key columns of a describe answer; for a county column also the codes found (up to 42)."""
+        kc = self.key_cols(tg)
+        if not kc:
+            return
+        by = {c['name']: c for c in columns}
+        for (col, kind), members in sorted(kc.items()):
+            c = by.get(col)
+            if c is None:
+                continue
+            c['key'] = kind
+            c['resolved_share'] = round(sum(s for _, s in members.values()) / len(members), 3)
+            if tg['type'] == 'series':
+                c['key_files'] = len(members)
+            if codes and kind == 'county':
+                found = set()
+                for r in self.cat("select distinct table_id, \"column\" as col, value from ky.key_values where key='county' and list_contains(?, table_id)", [list(members)]):
+                    if members[r['table_id']][0] == r['col']:
+                        found.add(r['value'])
+                c['county_codes'] = sorted(found)[:42]
+
+    def keys_lookup(self, kind, raw, limit=50, offset=0, tier=None):
+        """REST: the tables and series that have rows for a county or a tax ID (P10e2). `rows` is the size of the table (the file), not the count of matching rows."""
+        self.page(limit, offset)
+        try:
+            value = self.key_value(kind, raw)
+        except Refusal as e:
+            raise ApiError(404 if e.code == 'keys_unavailable' or e.code == 'unknown_county' else 400, e.text('en')[0] + '. ' + e.text('en')[1])
+        tids = self.key_tables(kind, value)
+        want = {x.strip().upper() for x in (tier or '').split(',') if x.strip()}
+        rows = self.cat(self.BASE + ' where list_contains(?, t.table_id)', [tids]) if tids else []
+        dup = {r['table_id'] for r in self.cat('select table_id from en.series_members where duplicate_of is not null and list_contains(?, table_id)', [tids])} if tids else set()
+        sers, items = {}, []
+        for t in rows:
+            if t['series_id']:
+                g = sers.setdefault(t['series_id'], {'files': 0, 'rows': 0, 'tier_a': 0})
+                g['files'] += 1
+                if t['table_id'] not in dup:
+                    g['rows'] += t['data_rows']
+                g['tier_a'] += t['tier'] == 'A'
+            else:
+                items.append({'type': 'table', 'id': t['table_id'], 'title': t['ds_title'], 'organization': t['org_title'], 'rows': t['data_rows'], 'tier': t['tier'],
+                              'link': '/v1/tables/%s' % t['table_id'], 'rows_link': '/v1/tables/%s/rows' % t['table_id']})
+        if sers:
+            for r in self.cat('select series_id, title, org_title from en.series where list_contains(?, series_id)', [sorted(sers)]):
+                g = sers[r['series_id']]
+                items.append({'type': 'series', 'id': r['series_id'], 'title': r['title'], 'organization': r['org_title'], 'files_with_value': g['files'], 'rows': g['rows'],
+                              'tier': 'A' if g['tier_a'] >= 0.8 * g['files'] else 'B', 'link': '/v1/series/%s' % r['series_id'], 'rows_link': '/v1/series/%s/rows' % r['series_id']})
+        n_tables, n_series = sum(i['type'] == 'table' for i in items), sum(i['type'] == 'series' for i in items)
+        if want:
+            items = [i for i in items if (i['tier'] or '') in want]
+        items.sort(key=lambda i: (-(i['rows'] or 0), i['id']))
+        out = {'key': kind, 'value': value, 'tables': n_tables, 'series': n_series, 'files_in_series': len(rows) - n_tables, 'total': len(items),
+               'items': items[offset:offset + limit], 'limit': limit, 'offset': offset,
+               'note': 'rows is the size of the table or series (the files that have the value), not the count of rows for the value. Use the rows_link with a filter, or the MCP tool query with county, cui or siruta.'}
+        if kind == 'cui':
+            n = self.cat('select institutie_id, name, county from ky.cui_names where cui=?', [int(value)])
+            if n:
+                out['institution'] = {'name': n[0]['name'], 'county': n[0]['county'], 'institutie_id': n[0]['institutie_id']}
+                out['names_source'] = 'Institution names: institutii-publice (org.gov2.ro)'
+        return out
 
     def ensure_views(self, sql):
         """Makes the table views that the statement names (P12c1). A name without a table is left alone: the statement then fails as before."""
@@ -493,6 +700,7 @@ class Api:
                      "(select max(parser_version) from cat.resources) as parser_version")[0]
         c['views'] = self.n_views
         c['enriched'] = self.enriched
+        c['keys'] = self.has_keys
         c['series'] = self.cat('select count(*) as n from en.series')[0]['n']
         return c
 
@@ -984,8 +1192,16 @@ class Api:
         n = self.n_docs or 1
         return [(math.log(1 + n / self.df_cache[(w[1], w[2])]) if self.df_cache[(w[1], w[2])] else 1.0) * (NUMBER_WEIGHT if w[0].isdigit() and not YEAR_RE.fullmatch(w[0]) else 1.0) for w in qw]
 
-    def find_data(self, query='', organization='', period='', kind='', include_unchecked=False, limit=10, lang='ro'):
+    def find_data(self, query='', organization='', period='', kind='', include_unchecked=False, limit=10, lang='ro', county='', cui=''):
         self._hay()
+        key_t = key_s = None                      # tables and series that have the county or the tax ID (P10e2)
+        key_f = {}
+        for kind_k, v in (('county', county), ('cui', cui)):
+            if v not in ('', None):
+                value = self.key_value(kind_k, v)
+                key_f[kind_k] = value
+                ts, ss = self.key_sets(kind_k, value)
+                key_t, key_s = (ts, ss) if key_t is None else (key_t & ts, key_s & ss)
         if not 1 <= limit <= 30:
             raise Refusal('bad_argument', 'limit must be 1..30', ('use a limit from 1 to 30', 'folosește o limită de la 1 la 30'))
         if kind and kind not in KINDS:
@@ -1007,6 +1223,9 @@ class Api:
         if kind:
             w.append('st.kind = ?')
             p.append(kind)
+        if key_s is not None:
+            w.append('list_contains(?, s.series_id)')
+            p.append(sorted(key_s))
         ser = self.cat("with st as (select m.series_id, avg((tc.tier = 'A')::int) as a, avg((tc.tier in ('A', 'B'))::int) as ab, mode(tc.kind) as kind, sum(t.data_rows) as nrows "
                        "from en.series_members m left join en.table_class tc on tc.table_id = m.table_id join cat.tables t on t.table_id = m.table_id "
                        "where m.duplicate_of is null group by 1) "
@@ -1045,6 +1264,9 @@ class Api:
         if period:
             w.append("contains(coalesce(d.title,'') || ' ' || coalesce(t.sheet_name,''), ?)")
             p.append(period[:4])
+        if key_t is not None:
+            w.append('list_contains(?, t.table_id)')
+            p.append(sorted(key_t))
         if in_series:
             w.append('(sm.series_id is null or sm.series_id not in (%s))' % ','.join('?' * len(in_series)))
             p += sorted(in_series)
@@ -1102,6 +1324,10 @@ class Api:
                'words_found': found, 'words_missing': [w[0] for w in qw if w[0] not in found],
                'note': tr(lang, 'Series come first. Call describe with an id for the columns and the context. A card shows 5 column names.', 'Seriile vin primele. Apelează describe cu un id pentru coloane și context. Un card arată 5 nume de coloane.')}
         out['coverage'] = coverage
+        if key_f:
+            out['key_filters'] = key_f
+            out['key_note'] = tr(lang, 'Only cards whose table, or a file of the series, has rows with this key value (from keys.duckdb). Pass county, cui or siruta to query to filter the rows.',
+                                 'Doar cardurile al căror tabel, sau un fișier al seriei, are rânduri cu această valoare de cheie (din keys.duckdb). Dă county, cui sau siruta lui query ca să filtrezi rândurile.')
         if coverage == 'absent':
             out['coverage_note'] = tr(lang, 'No card has the word "%s", the rarest content word of your query. The topic may not be on data.gov.ro, or the word is in another language or form: search again with its Romanian form or a synonym; if that finds nothing too, say that the data is not on data.gov.ro, and do not use a card that only looks close.' % rarest[0],
                                       'Niciun card nu are cuvântul „%s”, cel mai rar cuvânt de conținut din interogare. Subiectul poate lipsi de pe data.gov.ro sau cuvântul este în altă limbă ori formă: caută din nou cu forma românească sau cu un sinonim; dacă nici așa nu găsești, spune că datele nu sunt pe data.gov.ro și nu folosi un card care doar seamănă.' % rarest[0])
@@ -1381,6 +1607,7 @@ class Api:
             c = {'name': n, 'type': ty, 'source_header': src.get(n)}
             c['unit'] = self.unit_of(c, cx, lang)[0]
             columns.append({'name': n, 'type': ty, 'unit': c['unit']})
+        self.annotate_keys(tg, columns)
         return {'id': tg['id'], 'type': tg['type'], 'title': tg['title'], 'organization': tg['org'], 'sql_view': tg['view'], 'kind': tg['kind'], 'tier': tg['tier'], 'rows': rows,
                 **({'register': True} if tg['type'] == 'series' and tg['id'] in self.registers else {}), 'columns': columns, 'detail': 'columns', 'caveats': self.caveats(tg, lang), 'citation': self.cite(tg, lang),
                 'note': tr(lang, 'Short form. Call describe with detail="full" for sample rows, examples, periods and context.', 'Formă scurtă. Apelează describe cu detail="full" pentru rânduri-eșantion, exemple, perioade și context.')}
@@ -1444,6 +1671,7 @@ class Api:
         out['context'] = self.context_text(cx)
         for c in columns:
             c['unit'], c['unit_source'], c['unit_note'] = self.unit_of(c, cx, lang)
+        self.annotate_keys(tg, columns, codes=True)
         if tg['type'] == 'series' and tg['series']['dup_periods']:
             groups = self.period_groups(tg['id'])
             out['duplicate_period_groups'] = {'count': len(groups), 'same_file': sum(g['cause'] == 'same_file' for g in groups),
@@ -1511,7 +1739,14 @@ class Api:
         if reg_file:
             out['register'] = True
             out['register_note'] = self.register_note(tg, lang, next((m for m in tg['members'] if m['table_id'] == reg_file), None))
-        out['values'] = [{'value': self.clip(v['value']), 'count': v['count']} for v in out['values']]
+        codes, kinds = {}, sorted(k for (c, k) in self.key_cols(tg) if c == column)
+        if kinds:                   # a key column: the code of each raw value (P10e2)
+            members = self.key_cols(tg)[(column, kinds[0])]
+            for r in self.cat('select table_id, "column" as col, raw, value from ky.key_values where key=? and list_contains(?, table_id)', [kinds[0], list(members)]):
+                if members[r['table_id']][0] == r['col']:
+                    codes.setdefault(r['raw'], r['value'])
+            out['key'] = kinds[0]
+        out['values'] = [dict({'value': self.clip(v['value']), 'count': v['count']}, **({'code': codes.get(str(v['value']))} if kinds else {})) for v in out['values']]
         if tg['has_total']:       # values that occur in totals rows only (P12b3): a category such as "Total ..." in a long-format table
             col = qid(column)
             w, p = ['%s is not null' % col], []
@@ -1531,7 +1766,7 @@ class Api:
                     'source': self.source_block(tg), 'citation': self.cite(tg, lang)})
         return out
 
-    def mcp_query(self, id, filters=None, period_from='', period_to='', group_by=None, aggregates=None, sort=None, limit=50, totals='exclude', columns=None, members='default', lang='ro', file='', having=None):
+    def mcp_query(self, id, filters=None, period_from='', period_to='', group_by=None, aggregates=None, sort=None, limit=50, totals='exclude', columns=None, members='default', lang='ro', file='', having=None, county='', cui='', siruta='', key_column=''):
         tg = self.target(id)
         cols = dict(tg['cols'])
         if totals not in ('exclude', 'include', 'only'):
@@ -1580,6 +1815,15 @@ class Api:
             if text and op in ('eq', 'in', 'contains'):
                 raw = self.run('select distinct %s from %s where %s limit 11' % (qid(col), tg['view'], w[n0]), p[p0:], 10)[1]
                 applied[-1]['matched_values'] = [self.clip(r[0]) for r in raw]
+        key_cav = []
+        for kind, v in (('county', county), ('cui', cui), ('siruta', siruta)):         # key filters: the raw values of keys.duckdb in the key column (P10e2)
+            if v not in ('', None):
+                value = self.key_value(kind, v)
+                ksql, kp, kapplied, kc = self.key_filter(tg, kind, value, str(key_column or ''), lang)
+                w.append(ksql)
+                p += kp
+                applied.append(kapplied)
+                key_cav += kc
         if period_from or period_to:
             if tg['type'] != 'series':
                 raise Refusal('no_period', 'a table has no period column', ('use filters on a date column, or query a series', 'folosește filtre pe o coloană de dată sau interoghează o serie'))
@@ -1751,6 +1995,7 @@ class Api:
                           'Datele au coloana de monedă %s, iar interogarea nu o filtrează și nu grupează după ea: suma poate amesteca monede (de exemplu RON și EUR).' % ', '.join(money)))
         if count == 0 and applied:
             cav.append(tr(lang, 'No row matches. Call column_values to get the exact values of a filter column.', 'Niciun rând nu se potrivește. Apelează column_values pentru valorile exacte ale coloanei de filtru.'))
+        cav += key_cav
         out['caveats'] = cav
         out['source'] = self.source_block(tg, src_members)
         out['citation'] = self.cite(tg, lang, src_members)
@@ -1880,11 +2125,12 @@ def build_mcp(api, allowed_hosts):
             return {'refused': True, 'code': 'error', 'reason': e.message, 'hint': tr(lang, 'check the arguments; call describe for the column names', 'verifică argumentele; apelează describe pentru numele coloanelor')}
 
     @fm.tool()
-    async def find_data(query: str = '', organization: str = '', period: str = '', kind: str = '', include_unchecked: bool = False, limit: int = 10, lang: str = 'ro'):
+    async def find_data(query: str = '', organization: str = '', period: str = '', kind: str = '', include_unchecked: bool = False, limit: int = 10, lang: str = 'ro', county: str = '', cui: str | int = ''):
         """Search series (the same table for many months) and single tables, tier A only. query: words of the topic, Romanian words work best.
         organization: a name or a part of it. period: a year or a month (2025 or 2025-03). kind: data or lookup. include_unchecked: add tier B (not checked).
-        organization also takes an acronym (ANPIS, ISC). Returns match (good, weak or none), words_found, words_missing, and short cards: id, type (series or table), title, subtitle (what tells cards with one title apart), organization, period range, rows, match, tier, 5 column names; a series card also has matching_files (up to 3 member files with the query words, with their table ids)."""
-        return await call(lang, api.find_data, query, organization, period, kind, include_unchecked, limit, lang)
+        organization also takes an acronym (ANPIS, ISC).
+        county: a county code or name (CJ, Cluj): keep cards whose table, or a file of the series, has rows for that county. cui: a tax ID (4305857 or RO4305857): keep cards that name that institution. Returns match (good, weak or none), words_found, words_missing, and short cards: id, type (series or table), title, subtitle (what tells cards with one title apart), organization, period range, rows, match, tier, 5 column names; a series card also has matching_files (up to 3 member files with the query words, with their table ids)."""
+        return await call(lang, api.find_data, query, organization, period, kind, include_unchecked, limit, lang, county, cui)
 
     @fm.tool()
     async def describe(id: str, lang: str = 'ro', detail: str = 'full'):
@@ -1901,13 +2147,14 @@ def build_mcp(api, allowed_hosts):
     @fm.tool()
     async def query(id: str, filters: list[dict[str, Any]] | None = None, period_from: str = '', period_to: str = '', group_by: list[str] | None = None,
                     aggregates: list[dict[str, str]] | None = None, sort: str = '', limit: int = 50, totals: str = 'exclude', columns: list[str] | None = None,
-                    members: str = 'default', lang: str = 'ro', file: str = '', having: list[dict[str, Any]] | None = None):
+                    members: str = 'default', lang: str = 'ro', file: str = '', having: list[dict[str, Any]] | None = None,
+                    county: str = '', cui: str | int = '', siruta: str | int = '', key_column: str = ''):
         """Structured query on one series or table. filters: [{"column": c, "op": op, "value": v}], op is eq ne contains gt ge lt le in (in takes a list). On a text column eq, in and contains ignore case, accents and the space at the ends; the answer lists the matched_values.
         period_from, period_to: for a series, as 2025 or 2025-03. group_by: column names. aggregates: [{"fn": "sum", "column": c}], fn is count count_distinct sum avg min max (count needs no column; count_distinct counts the distinct values of a column, name count_distinct_<column>);
         having: [{"column": aggregate name or group column, "op": eq ne gt ge lt le in, "value": v}], a filter on the result of the aggregates;
         sum and avg refuse text columns. sort: "col" or "-col", comma separated; in a grouped query use a group column or an aggregate name such as sum_col.
-        totals: exclude (default), include or only. columns: the columns of a plain row listing. members: for a series, default keeps the newest file where several files of one period overlap, all keeps every file. file: for a series, the table id of one member file (from matching_files of find_data); the query then reads that file only. At most 200 rows. The answer has the row count, the filters as applied, caveats, source and citation."""
-        return await call(lang, api.mcp_query, id, filters, period_from, period_to, group_by, aggregates, sort, limit, totals, columns, members, lang, file, having)
+        totals: exclude (default), include or only. columns: the columns of a plain row listing. members: for a series, default keeps the newest file where several files of one period overlap, all keeps every file. file: for a series, the table id of one member file (from matching_files of find_data); the query then reads that file only. county: a county code or name (CJ, Cluj); cui: a tax ID; siruta: a SIRUTA code. Each one filters the key column of the table (in a series, of each file) with all the ways that the file writes the value (CLUJ, Cluj, 12); describe shows the key columns. key_column: the column to use when the table has two columns of one kind. At most 200 rows. The answer has the row count, the filters as applied, caveats, source and citation."""
+        return await call(lang, api.mcp_query, id, filters, period_from, period_to, group_by, aggregates, sort, limit, totals, columns, members, lang, file, having, county, cui, siruta, key_column)
 
     @fm.tool()
     async def run_sql(sql: str, lang: str = 'ro'):
@@ -2126,6 +2373,22 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CA
         w.writerow(out['columns'])
         w.writerows(out['rows'])
         return Response(buf.getvalue(), media_type='text/csv; charset=utf-8', headers={'X-Total-Rows': str(out['total']), 'X-Series-Id': str(sid)})
+
+    @app.get('/v1/keys/county/{code}', tags=['1. Find'], summary='Tables and series that have rows for one county')
+    def keys_county(request: Request, code: str = Path(description='A county code or name (CJ, Cluj).', openapi_examples=ex(cluj=('Cluj', 'CJ'), bucharest=('Bucharest', 'B'))),
+                    tier: str = Query(None, description='Quality tier filter: A, B or `A,B`.'), limit: int = 50, offset: int = 0):
+        """The tables and series with a county column that holds this county (in any spelling: `CLUJ`, `Cluj`, `12`), from `keys.duckdb`. Each item has the size of the table, its tier and the links.
+        Example: `/v1/keys/county/CJ`."""
+        limited(request)
+        return api.keys_lookup('county', code, limit, offset, tier)
+
+    @app.get('/v1/keys/cui/{cui}', tags=['1. Find'], summary='Tables and series that name one institution (tax ID)')
+    def keys_cui(request: Request, cui: str = Path(description='A tax ID (CUI), with or without RO.', openapi_examples=ex(mf=('A ministry', '4221992'))),
+                 tier: str = Query(None, description='Quality tier filter: A, B or `A,B`.'), limit: int = 50, offset: int = 0):
+        """The tables and series with a tax-ID column that holds this tax ID. When the list of institutions has it: the name, the county and the `institutii-publice` id.
+        Institution names: institutii-publice (org.gov2.ro)."""
+        limited(request)
+        return api.keys_lookup('cui', cui, limit, offset, tier)
 
     @app.get('/v1/columns', tags=['1. Find'], summary='Search columns across all tables')
     def columns(q: str = Query(None, description='A part of the column name or of the header text in the file.',

@@ -31,6 +31,7 @@ class LinkKeysTest(unittest.TestCase):
         cases = {'CJ': 'CJ', 'B': 'B', 'Cluj': 'CJ', 'CLUJ': 'CJ', 'cluj': 'CJ', 'Jud. Cluj': 'CJ', 'Judetul Cluj': 'CJ',
                  'JUDEŢUL CLUJ': 'CJ', 'Mun. Bucuresti': 'B', 'Municipiul București': 'B', 'Bucuresti': 'B', 'Sector 3': 'B',
                  'Sectorul 6': 'B', 'MUN. BUC.': 'B', 'Caraş-Severin': 'CS', 'Caraș Severin': 'CS', 'Bistriţa-Năsăud': 'BN', 'Timiş': 'TM',
+                 'CARA?-SEVERIN': 'CS', 'Cara\ufffd-Severin': 'CS', 'BIHO?': 'BH', 'C?': None, '??': None, 'JUD. ?': None,
                  'Ţ': None, 'Sector 7': None, 'Cluj-Napoca': None, 'foo': None, '': None}
         for raw, want in cases.items():
             self.assertEqual(r.county(raw), want, raw)

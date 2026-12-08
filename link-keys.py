@@ -137,7 +137,24 @@ class Refs:
         n = ' '.join(toks)
         if self._BUC.match(n):
             return 'B'
-        return self.counties.get(n)
+        code = self.counties.get(n)
+        if code is None and re.search('[?\ufffd]', raw or ''):
+            code = self._lost_letter(raw)
+        return code
+
+    def _lost_letter(self, raw):
+        """A source with a lost letter (`CARA?-SEVERIN`): `?` or U+FFFD stands for one letter. The value resolves only
+        when exactly one county name matches (Opus, 2026-12-08: the ANOFM file of 2026-02 misses 3,711 people of CS otherwise)."""
+        f = re.sub(r'[^a-z0-9?\ufffd]+', ' ', fold(raw)).strip()
+        toks = f.split()
+        while len(toks) > 1 and toks[0] in self._PREFIX:
+            toks = toks[1:]
+        f = ' '.join(toks)
+        if len(re.sub(r'[?\ufffd ]', '', f)) < 3:          # too few known letters to be sure
+            return None
+        rx = re.compile('^' + ''.join('[a-z]' if ch in '?\ufffd' else re.escape(ch) for ch in f) + '$')
+        codes = {c for name, c in self.counties.items() if rx.match(name)}
+        return codes.pop() if len(codes) == 1 else None
 
     # ---- tax ID
     @staticmethod

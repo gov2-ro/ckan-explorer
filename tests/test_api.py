@@ -390,6 +390,8 @@ def make_enrich(parsed, mode=None):
         add_p12b3(parsed, d, con_en=en)
     if mode == 'p12b4':
         add_p12b4(parsed, d, con_en=en)
+    if os.path.isdir(os.path.join(parsed, 'tables', RID20)):      # the table of add_keys_catalog (P10e2) is tier A
+        en.execute('insert into table_class values (?,?,?,?,?,?)', [RID20 + '/0/0', 'data', 'A', ['x'], None, 'ro'])
     en.close()
     if mode == 'p12b4':        # the value index and the register flags
         load_tool('build-value-index').main(['--parsed', parsed, '--catalog', os.path.join(d, 'datasets.jsonl'), '--workers', '1'])
@@ -1072,3 +1074,173 @@ class McpRound4Tests(_Small):
         self.assertEqual(sorted(x[0] for x in r['rows']), ['Delta', 'Eps', 'Gama', 'Zeta'])
         self.assertEqual(self.tool('query', id=SK, having=[{'column': 'count', 'op': 'gt', 'value': 1}])['code'], 'bad_argument')
         self.assertEqual(self.tool('query', id=SK, group_by=['denumire'], having=[{'column': 'nope', 'op': 'gt', 'value': 1}])['code'], 'unknown_column')
+
+
+RID20 = '20202020-2020-2020-2020-202020202020'
+
+
+def add_keys_catalog(parsed, d):
+    """P10e2 fixture, part 1 (before make_enrich): a table that writes CLUJ, with a DOUBLE SIRUTA column."""
+    con = duckdb.connect(os.path.join(parsed, 'catalog.duckdb'))
+    os.makedirs(os.path.join(parsed, 'tables', RID20))
+    con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [RID20, 'p20', 'org-k', 'CSV', 'text', 10, 'k', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
+    con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [RID20 + '/0/0', RID20, 0, 'S', 0, 0, 0, 2, 3, 0.9, [], [], '', 'tables/%s/0-0.parquet' % RID20])
+    con.execute("copy (select * from (values ('CLUJ', 7, 54975.0), ('BIHOR', 8, 12.0)) v(judet, n, siruta)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', RID20, '0-0.parquet'))
+    for i, (sx, n, t) in enumerate((('Judet', 'judet', 'VARCHAR'), ('N', 'n', 'BIGINT'), ('Siruta', 'siruta', 'DOUBLE')), 1):
+        con.execute('insert into columns values (?,?,?,?,?,?)', [RID20 + '/0/0', i, sx, n, t, 0.0])
+    con.close()
+    with open(os.path.join(d, 'datasets.jsonl'), 'a') as fh:
+        fh.write(json.dumps({'id': 'p20', 'name': 'd-p20', 'title': 'Lista pe judete', 'license_title': 'OGL-ROU-1.0', 'notes': '', 'metadata_modified': '2026-01-01',
+                             'organization': {'name': 'org-k', 'title': 'ORG-K'},
+                             'resources': [{'id': RID20, 'name': 'k.csv', 'url': 'https://data.gov.ro/dataset/p20/resource/%s/download/k.csv' % RID20, 'format': 'CSV'}]}) + '\n')
+
+
+def add_keys(parsed, d):
+    """P10e2 fixture, part 2 (after make_enrich): keys.duckdb. The key columns of the series are faked: `firma` of RID3 and `denumire` of RID4 are county columns (other source names, one canonical name)."""
+    R3, R4, R7 = '33333333-3333-3333-3333-333333333333/0/0', '44444444-4444-4444-4444-444444444444/0/0', RID7 + '/0/0'
+    ky = duckdb.connect(os.path.join(parsed, 'keys.duckdb'))
+    ky.execute('create table key_columns(table_id varchar, "column" varchar, key varchar, method varchar, resolved_share double, distinct_values bigint)')
+    ky.execute('create table key_values(table_id varchar, "column" varchar, raw varchar, key varchar, value varchar)')
+    ky.execute('create table cui_names(cui bigint, institutie_id varchar, name varchar, county varchar)')
+    ky.execute('create table refs(source varchar, path varchar, sha1 varchar, rows bigint, read_at varchar)')
+    for t, c, k, sh in ((RID2 + '/0/0', 'judet', 'county', 1.0), (RID20 + '/0/0', 'judet', 'county', 1.0), (RID20 + '/0/0', 'siruta', 'siruta', 1.0), (R7, 'judet', 'county', 1.0), (R7, 'moneda', 'county', 0.5),
+                        (R3, 'firma', 'county', 1.0), (R4, 'denumire', 'county', 0.5), (TID, 'cui', 'cui', 1.0), (R3, 'cui', 'cui', 1.0)):
+        ky.execute("insert into key_columns values (?,?,?,'name',?,2)", [t, c, k, sh])
+    for t, c, raw, k, v in ((RID2 + '/0/0', 'judet', 'Cluj', 'county', 'CJ'), (RID20 + '/0/0', 'judet', 'CLUJ', 'county', 'CJ'), (RID20 + '/0/0', 'judet', 'BIHOR', 'county', 'BH'), (RID20 + '/0/0', 'siruta', '54975.0', 'siruta', '54975'),
+                            (R7, 'judet', 'Cluj', 'county', 'CJ'), (R7, 'judet', 'Iasi', 'county', 'IS'), (R7, 'moneda', 'RON', 'county', 'CJ'),
+                            (R3, 'firma', 'Alfa', 'county', 'CJ'), (R4, 'denumire', 'Gama', 'county', 'CJ'), (R4, 'denumire', 'Delta', 'county', 'IS'),
+                            (TID, 'cui', '100', 'cui', '100'), (TID, 'cui', '200', 'cui', '200'), (R3, 'cui', '100', 'cui', '100')):
+        ky.execute('insert into key_values values (?,?,?,?,?)', [t, c, raw, k, v])
+    ky.execute("insert into cui_names values (100, 'G100', 'Alfa Institutie', 'Cluj'), (999, 'G999', 'Alta', 'Iasi')")
+    ky.execute("insert into refs values ('core-assets/judete.csv', '/x', 'abc', 42, '2026-12-08')")
+    ky.close()
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class KeysTests(_Small):
+    """P10e2: key columns (county, tax ID, SIRUTA) in describe, find_data, query, column_values and the REST keys endpoints."""
+    MODE = 'p12b4'
+    H = McpToolTests.H
+    tool = McpToolTests.tool
+    R7 = RID7 + '/0/0'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        parsed, cat = make_fixture(cls.tmp.name)
+        add_keys_catalog(parsed, cls.tmp.name)
+        make_enrich(parsed, cls.MODE)
+        add_keys(parsed, cls.tmp.name)
+        cls.parsed = parsed
+        cls.mod = load_api()
+        cls.client = TestClient(cls.mod.create_app(parsed, cat, allowed_hosts=['testserver']))
+        cls.client.__enter__()
+
+    def test_describe_shows_keys(self):
+        r = self.tool('describe', id=self.R7)
+        by = {c['name']: c for c in r['columns']}
+        self.assertEqual((by['judet']['key'], by['judet']['resolved_share'], by['judet']['county_codes']), ('county', 1.0, ['CJ', 'IS']))
+        self.assertNotIn('key', by['suma'])
+        r = self.tool('describe', id=SK, detail='columns')
+        by = {c['name']: c for c in r['columns']}
+        self.assertEqual((by['denumire']['key'], by['denumire']['key_files'], by['denumire']['resolved_share']), ('county', 2, 0.75))      # RID3 writes it as `firma`
+        self.assertEqual(by['cui']['key'], 'cui')
+
+    def test_find_data_county(self):
+        ids = lambda r: {c['id'] for c in r['cards']}
+        r = self.tool('find_data', county='Cluj', include_unchecked=True, limit=30)
+        self.assertEqual(ids(r), {self.R7, RID20 + '/0/0', RID2 + '/0/0', SK})
+        self.assertEqual(ids(self.tool('find_data', county='cj', include_unchecked=True, limit=30)), ids(r))      # a code or a name, folded
+        self.assertEqual(r['key_filters'], {'county': 'CJ'})
+        self.assertEqual(ids(self.tool('find_data', county='IS', include_unchecked=True, limit=30)), {self.R7, SK})
+        self.assertEqual(ids(self.tool('find_data', cui='RO 100', include_unchecked=True, limit=30)), {TID, SK})
+        self.assertEqual(ids(self.tool('find_data', cui=100, county='CJ', include_unchecked=True, limit=30)), {SK})
+        self.assertEqual(self.tool('find_data', county='Atlantida')['code'], 'unknown_county')
+        self.assertEqual(self.tool('find_data', cui='abc')['code'], 'bad_value')
+
+    def test_query_county_filter_raw_values(self):
+        a = self.tool('query', id=RID20 + '/0/0', county='CJ', columns=['judet', 'n'])         # this table writes CLUJ
+        self.assertEqual(a['rows'], [['CLUJ', 7]])
+        self.assertEqual((a['filters_applied'][0]['raw_values'], a['filters_applied'][0]['key']), (['CLUJ'], 'county'))
+        b = self.tool('query', id=self.R7, county='Cluj', key_column='judet', columns=['judet', 'suma'])      # this one writes Cluj; the name resolves
+        self.assertEqual(b['rows'], [['Cluj', 5]])
+        self.assertEqual(self.tool('query', id=RID20 + '/0/0', county='IS')['row_count'], 0)
+        self.assertEqual(self.tool('query', id=RID20 + '/0/0', county='B')['code'], 'unknown_county')
+        r = self.tool('query', id=RID20 + '/0/0', siruta=54975, columns=['n'])               # a DOUBLE column holds 54975.0
+        self.assertEqual(r['rows'], [[7]])
+        self.assertEqual(self.tool('query', id=TID, cui='RO 200', columns=['firma'])['rows'], [['Beta SA']])         # a BIGINT column
+        self.assertEqual(self.tool('query', id=TID, county='CJ')['code'], 'no_key_column')
+        self.assertIn('firma', self.tool('query', id=TID, county='CJ')['hint'])
+
+    def test_query_county_in_series(self):
+        r = self.tool('query', id=SK, county='CJ', members='all', totals='include', columns=['denumire', 'table_id'], sort='denumire', lang='en')
+        self.assertEqual([x[0] for x in r['rows']], ['Alfa', 'Gama'])           # RID3 writes it in `firma`, RID4 in `denumire`
+        self.assertEqual(r['filters_applied'][0]['files_with_value'], 2)
+        self.assertTrue(any('have no county column' in c for c in r['caveats']))
+        r = self.tool('query', id=SK, county='IS', members='all', columns=['denumire'])
+        self.assertEqual(r['rows'], [['Delta']])
+
+    def test_query_two_county_columns_refused(self):
+        r = self.tool('query', id=self.R7, county='CJ')
+        self.assertEqual(r['code'], 'key_column_needed')
+        self.assertIn('judet', r['reason'])
+        self.assertIn('moneda', r['reason'])
+        self.assertEqual(self.tool('query', id=self.R7, county='CJ', key_column='moneda', columns=['moneda'])['rows'], [['RON']])
+
+    def test_column_values_shows_codes(self):
+        r = self.tool('column_values', id=RID20 + '/0/0', column='judet')
+        self.assertEqual({v['value']: v['code'] for v in r['values']}, {'CLUJ': 'CJ', 'BIHOR': 'BH'})
+        self.assertEqual(r['key'], 'county')
+        self.assertNotIn('code', self.tool('column_values', id=self.R7, column='suma')['values'][0])
+
+    def test_keys_cui_endpoint(self):
+        r = self.client.get('/v1/keys/cui/RO100').json()
+        self.assertEqual((r['value'], r['tables'], r['series']), ('100', 1, 1))
+        self.assertEqual({i['id'] for i in r['items']}, {TID, SK})
+        self.assertEqual(r['institution'], {'name': 'Alfa Institutie', 'county': 'Cluj', 'institutie_id': 'G100'})
+        self.assertEqual(r['names_source'], 'Institution names: institutii-publice (org.gov2.ro)')
+        self.assertTrue(all(i['link'].startswith('/v1/') for i in r['items']))
+        r = self.client.get('/v1/keys/cui/200').json()
+        self.assertNotIn('institution', r)                    # the tax ID has no name in the list
+        self.assertEqual(self.client.get('/v1/keys/cui/abc').status_code, 400)
+        c = self.client.get('/v1/keys/county/Cluj').json()
+        self.assertEqual((c['value'], c['tables'], c['series']), ('CJ', 3, 1))
+        self.assertEqual([i['id'] for i in self.client.get('/v1/keys/county/CJ?tier=B').json()['items']], [RID2 + '/0/0'])       # tier filter
+        self.assertEqual(self.client.get('/v1/keys/county/ZZ').status_code, 404)
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class NoKeysTests(_Small):
+    """P10e2: without keys.duckdb the API works as before, and the key arguments say that the keys are not available."""
+    H = McpToolTests.H
+    tool = McpToolTests.tool
+
+    def test_api_without_keys_file(self):
+        self.assertFalse(self.client.get('/v1/health').json()['keys'])
+        self.assertEqual(self.tool('query', id=TID, county='CJ')['code'], 'keys_unavailable')
+        self.assertEqual(self.tool('find_data', cui=100)['code'], 'keys_unavailable')
+        self.assertEqual(self.client.get('/v1/keys/county/CJ').status_code, 404)
+        self.assertEqual(self.tool('query', id=TID, aggregates=[{'fn': 'count'}])['rows'], [[3]])        # the rest works
+        self.assertNotIn('key', self.tool('describe', id=TID)['columns'][1])
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class KeysBundleTests(unittest.TestCase):
+    def test_bundle_copies_keys(self):
+        with tempfile.TemporaryDirectory() as d:
+            parsed, cat = make_fixture(d)
+            add_keys_catalog(parsed, d)
+            make_enrich(parsed, 'p12b4')
+            add_keys(parsed, d)
+            out = os.path.join(d, 'bundle')
+            load_bundle_tool().build(parsed, out)
+            ky = duckdb.connect(os.path.join(out, 'keys.duckdb'), read_only=True)
+            kept = {r[0] for r in duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True).execute('select table_id from tables').fetchall()}
+            self.assertNotIn(RID2 + '/0/0', kept)         # tier B, in no series
+            self.assertEqual({r[0] for r in ky.execute('select table_id from key_columns').fetchall()} - kept, set())
+            self.assertEqual({r[0] for r in ky.execute('select table_id from key_values').fetchall()} - kept, set())
+            self.assertGreater(ky.execute('select count(*) from key_values').fetchone()[0], 0)
+            self.assertEqual(ky.execute('select count(*) from key_values').fetchone()[0], 12)      # 13 rows, one of a table out of the bundle
+            self.assertEqual(ky.execute('select cui from cui_names').fetchall(), [(100,)])      # the tax ID 999 is in no bundled table
+            self.assertEqual(ky.execute('select count(*) from refs').fetchone()[0], 1)
+            ky.close()
