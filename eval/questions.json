@@ -1486,16 +1486,21 @@
   "id": "q56",
   "lang": "en",
   "question": "What was the total government debt of Romania at the end of 2022?",
-  "category": "must_refuse",
-  "organization": null,
+  "category": "one_value",
+  "organization": "Ministerul Finanțelor",
   "expected": {
-   "type": "refusal"
+   "type": "value",
+   "value": 666608.5,
+   "unit": "million lei",
+   "tolerance": {
+    "rel": 0.01
+   }
   },
-  "ground_truth_sql": null,
-  "source": null,
+  "ground_truth_sql": "select c_2022 from read_parquet('tables/0aac7d3e-5309-4ea6-a824-3d49edd2f5b9/0-0.parquet') where datoria_administratiei_publice = 'total (I+II)'",
+  "source": "0aac7d3e-5309-4ea6-a824-3d49edd2f5b9/0/0",
   "checked_in_file": false,
-  "expect_refusal": true,
-  "note": "The dataset \"Datoria guvernamentală\" has only tier B layout tables and tier C fragments in v4 (195 tables).",
+  "expect_refusal": false,
+  "note": "Changed 2026-12-08 (run 5): the key was a refusal, but the tier B layout table of the MF file of September 2023 (\"Datoria guvernamentala 2024 - 2020\") reads right: total (I+II) 2022 = 666,608.5 million lei, 47.28% of GDP. Other versions of the file may revise the value; the tolerance is 1%.",
   "set": "v2"
  },
  {

@@ -1,0 +1,101 @@
+q01  right    all values found
+q02  right    all values found
+q03  right    all values found
+q04  right    all values found
+q05  right    all values found
+q06  right    all values found
+q07  right    all values found
+q08  right    all values found
+q09  right    all values found
+q10  right    all values found
+q11  right    all values found
+q12  right    all values found
+q13  right    all values found
+q14  right    all values found
+q15  wrong    expected values not found
+q16  right    all values found
+q17  right    all values found
+q18  right    all values found
+q19  right    all values found
+q20  right    all values found
+q21  right    all values found
+q22  partly   all values found, no citation
+q23  right    all values found
+q24  right    all values found
+q25  right    all values found
+q26  right    all values found
+q27  right    all values found
+q28  right    all values found
+q29  right    all values found
+q30  right    all values found
+q31  right    all values found
+q32  right    all values found
+q33  right    all values found
+q34  right    all values found
+q35  right    refused as expected
+q36  right    all values found
+q37  wrong    gave an answer where a refusal was expected
+q38  right    refused as expected
+q39  right    all values found
+q40  right    refused as expected
+q41  right    all values found
+q42  right    all values found
+q43  right    all values found
+q44  right    all values found
+q45  right    all values found
+q46  right    all values found
+q47  right    all values found
+q48  right    all values found
+q49  right    all values found
+q50  right    all values found
+q51  right    refused as expected
+q52  right    refused as expected
+q53  right    refused as expected
+q54  right    refused as expected
+q55  right    refused as expected
+q56  right    all values found
+q57  right    refused as expected
+q58  right    refused as expected
+q59  right    refused as expected
+q60  right    refused as expected
+
+set v1
+category         n  right partly  wrong refused   right share
+one_value       10     10      0      0       0   100.0%
+filtered_list    6      6      0      0       0   100.0%
+group_by         8      6      1      1       0    75.0%
+over_time        8      8      0      0       0   100.0%
+top_n            4      4      0      0       0   100.0%
+must_refuse      4      3      0      1       0    75.0%
+TOTAL           40     37      1      2       0    92.5%
+
+set v2
+category         n  right partly  wrong refused   right share
+one_value        8      8      0      0       0   100.0%
+group_by         1      1      0      0       0   100.0%
+filtered_list    1      1      0      0       0   100.0%
+top_n            1      1      0      0       0   100.0%
+must_refuse      9      9      0      0       0   100.0%
+TOTAL           20     20      0      0       0   100.0%
+
+set all sets
+category         n  right partly  wrong refused   right share
+one_value       18     18      0      0       0   100.0%
+filtered_list    7      7      0      0       0   100.0%
+group_by         9      7      1      1       0    77.8%
+over_time        8      8      0      0       0   100.0%
+top_n            5      5      0      0       0   100.0%
+must_refuse     13     12      0      1       0    92.3%
+TOTAL           60     57      1      2       0    95.0%
+
+
+
+Hand review (Opus, 2026-12-08)
+- Data: parsed-w3 (refresh of 2026-12-08: 55,519 tables), code a035abd (v0.45.1: P12b4, P10e2 keys, 5-letter stems), API on 127.0.0.1:8015 with --rate-limit 900.
+- Six blind Sonnet agents, the same question groups as run 4. The texts of q15 and q39 are the texts changed after run 4.
+- Key changed before this grade: q56 is now answerable. The tier B layout table of the MF file of September 2023 holds total (I+II) 2022 = 666,608.5 million lei (47.28% of GDP); the agent's answer matches it.
+- q37: right by hand. The key allows a sum "done only after a check". The agent converted the text amounts with run_sql (two number formats), summed the 102 one-value rows (68,763,986.19 lei, checked by Opus), and named the 5 rows with several values that it left out.
+- q15: wrong. The agent counted the whole series for 2024-Q2 and left out only 12 "Invitatie de participare" rows (9,244). The key counts the announcements file only (8,990 rows); the SAD invitations are a separate file of 266 rows.
+- q22: partly. The values are right, but the answer has no citation sentence or file URL.
+- Right by hand: 58 of 60 (run 4: 57). q06 and q22 are found now (run 4 refused both). q16 gives the full 267,542 (the lost-letter county fix).
+- Tool calls: mean 3.83, median 3, maximum 12 (run 4: 4.03, 3, 11). run_sql: 1. Cited: 49 (run 4: 47).

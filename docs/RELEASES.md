@@ -1,5 +1,6 @@
 # Releases
 
+- v0.46.0 — 2026-12-08 — Refresh to wave 3 (first run of `tools/refresh.py`); question run 5: 58 of 60 by hand; q56 key is answerable.
 - v0.45.1 — 2026-12-08 — Search stems keep 5 letters or more (`someri` no longer finds "Someș"); the refresh preflight checks the API packages.
 - v0.45.0 — 2026-12-08 — P12d: one refresh command (`tools/refresh.py`, `tools/check-ground-truth.py`); `mirror-files.py` skips unchanged failed files (`--retry-failed`).
 - v0.44.0 — 2026-12-08 — P10e2: key columns in the API and the MCP (`county`, `cui`, `siruta` filters; `/v1/keys/county`, `/v1/keys/cui`; keys in the bundle); a lost letter in a county name resolves.

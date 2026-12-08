@@ -1,5 +1,24 @@
 # Activity
 
+## 2026-12-08 — Refresh to wave 3, search stem fix, question run 5 (Opus)
+
+**Done**
+- **First full refresh with `tools/refresh.py`** (w2 → w3, `--fetch --mirror`): 11 steps in 35.6 min. Catalog 5,277 datasets (235.8 s); 3 files to fetch (5.2 s); copy 219.4 s; parse 556.8 s (41 files: the 39 retried files and 2 changed files; 1 with no table); enrich 209.1 s; keys 175.9 s; value index 560.3 s; ground truth 1.8 s (0 of 60 questions changed); quality report 50.3 s; bundle 121.4 s.
+- **Counts, w2 → w3:** tables 55,446 → 55,519; tier A 25,012; series 2,463 → 2,469; key columns 8,159 → 8,206; bundle 31,643 → 31,687 tables, 794.9 MB.
+- **The lost-letter county rule** adds 904 key values in 133 tables (`BOTO?ANI`, `IA?I`, `C?L?RA?I`, `CARA?-SEVERIN`, ...).
+- **Search stem fix (v0.45.1).** A stem keeps 5 letters or more. Before, `someri` became `some` and found "Someș" (a water company; communes in the PNRR payments). Keyword search "someri Dolj" and "someri judet": the unemployment series from not found to rank 1. Question texts (46): first 3 from 33 to 34, first 5 from 37 to 38.
+- **Question run 5** (six blind Sonnet agents, w3, code a035abd, `--rate-limit 900`): 57 of 60 by the grader, 58 of 60 by hand (run 4: 57). q06 and q22 are found now; q16 gives the full 267,542. Tool calls: mean 3.83, median 3, maximum 12 (run 4: 4.03, 3, 11). Files: `eval/runs/2026-12-08-w3-run5-sonnet/`.
+
+**Hard**
+- **Step 8 of the first refresh failed:** `build-value-index.py` imports `api.py`, and the parser environment had no API packages. The preflight now checks `fastapi` and `mcp`; the README says that `--python` needs both package sets.
+- **q37 ground truth by hand:** a first Opus conversion gave 132.05 million lei, because the column mixes `23.655.798,64` and `1234.56`. With both formats: 68,763,986.19 lei, equal to the agent's answer.
+- `coverage: absent` now comes for 13 of 46 answerable question texts (was 12). The rarest word is a common verb or preposition (`primit`, `dintre`), which the 4-letter stem matched by chance. Agents search with keywords; the backlog has the fix.
+
+**Decided**
+- **q56 is answerable now (key change).** The MF table is tier B layout but reads right: 666,608.5 million lei, 47.28% of GDP; tolerance 1% for later revisions. Cost of keeping the refusal: the grade punishes a right answer.
+- **q37 is right by hand** (the key allows a sum after a check). The grader still marks it wrong; the key stays a refusal, because a sum without the check is wrong.
+- **Run 5 on the full w3 folder, not the bundle,** so that it compares with run 4. The bundle lacks tier B tables (q06, q56 use them).
+
 ## 2026-12-08 — P12d: one refresh command (Sonnet), and Opus reviews of P10e2 and P12d
 
 **Done**

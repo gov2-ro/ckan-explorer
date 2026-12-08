@@ -1,0 +1,542 @@
+[
+ {
+  "id": "q01",
+  "answer": "La februarie 2026, județul Dolj avea 20.368 șomeri înregistrați (număr total). Sursa: data.gov.ro, Agenția Națională pentru Ocuparea Forței de Muncă, seria „Şomajul înregistrat” (1 set de date: „Şomajul înregistrat - februarie 2026” https://data.gov.ro/dataset/somajul-inregistrat-februarie-2026). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "Many series with one title 'Şomajul înregistrat'; subtitle needed to pick the right one. Key column filter caveat says some county names may be missed."
+ },
+ {
+  "id": "q07",
+  "answer": "Overall, women are about 73.2% of participants in the INA training programmes: 3,077 women out of 4,201 participants (1,124 men). Source: data.gov.ro, Institutul Naţional de Administraţie, „Distribuția participanților la programele de formare profesională INA”, https://data.gov.ro/dataset/e871019c-2336-4835-9920-0ac047bc162e/resource/4598d6dc-13c7-425c-8239-42a3dcc42424/download/analiza-nevoi-formare-ina-criterii-de-gen.xlsx. Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Totals row hidden by default; had to use totals=include. Duplicate sheets (1/0 and 1/1) with same title."
+ },
+ {
+  "id": "q13",
+  "answer": "In județul Alba, specializările cu cel puțin 10 experți judiciari (registrul din 23.01.2025) sunt: Contabilitate (40), Evaluarea bunurilor imobile (19), Topografie, cadastru și geodezie (16), Construcții civile, industriale și agricole (11), Fiscalitate (10). Sursa: data.gov.ro, Ministerul Justiției, seria „Experti judiciari” (set „Experti judiciari 2025” https://data.gov.ro/dataset/experti-judiciari-2025). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0. Numărătoarea este de rânduri (un rând pe expert, presupus).",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 5,
+  "used_run_sql": false,
+  "friction": "Three 'Experti judiciari' cards with different column names (specializare/specialitate/spec); had to describe all to pick one."
+ },
+ {
+  "id": "q19",
+  "answer": "Primele 3 sectoare după emisiile verificate ETS din 2023: Combustion activities 12.819.149; Production of cement 5.286.664; Refining of mineral oil 2.548.730 (unitatea nu e indicată în date; de regulă tone CO2 echivalent). Sursa: data.gov.ro, Agenția Națională pentru Protecția Mediului, seria „Emisii verificate ETS” (https://data.gov.ro/dataset/emisii-verificate-ets). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Unit of verified_emissions not stated."
+ },
+ {
+  "id": "q25",
+  "answer": "RO-ALERT messages sent: 618 in May 2026 and 1,185 in June 2026 (all with status SENT; one row per message). Source: data.gov.ro, Inspectoratul General pentru Situaţii de Urgenţă, series „Mesaje RO-ALERT” („Mesaje RO-ALERT - luna mai 2026” https://data.gov.ro/dataset/mesaje-ro-alert-luna-mai; „Mesaje RO-ALERT - luna iunie 2026” https://data.gov.ro/dataset/mesaje-ro-alert-luna-iunie). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 6,
+  "used_run_sql": false,
+  "friction": "Several RO-ALERT series with similar titles (summary vs message list); had to describe four to find the one with May and June."
+ },
+ {
+  "id": "q31",
+  "answer": "Primele 5 județe după numărul de șomeri înregistrați în februarie 2026: Dolj 20.368; Suceava 13.334; Galați 10.733; Vaslui 9.891; Argeș 9.792. Sursa: data.gov.ro, Agenția Națională pentru Ocuparea Forței de Muncă, seria „Şomajul înregistrat” („Şomajul înregistrat - februarie 2026” https://data.gov.ro/dataset/somajul-inregistrat-februarie-2026). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 1,
+  "used_run_sql": false,
+  "friction": "Reused card from q01; plain listing sort worked, no need for group_by."
+ },
+ {
+  "id": "q37",
+  "answer": "Pentru 2024, fișierul Consiliului Județean Vrancea (situația achizițiilor cu valoare peste 5.000 euro) are 107 rânduri; suma valorilor contractelor (lei, fără TVA) este de aproximativ 68,76 milioane lei, calculată pe 102 rânduri cu o singură valoare. 5 rânduri au mai multe valori în aceeași celulă (loturi/ofertanți) și nu sunt incluse, deci totalul e parțial. Valoarea e text în sursă; am convertit-o cu run_sql (query a refuzat suma). Sursa: data.gov.ro, Consiliul Județean Vrancea, seria „SITUATIE PRIVIND ACHIZITIILE PUBLICE cu o valoare totală mare de 5.000 euro” (https://data.gov.ro/dataset/situatie-privind-achizitiile-publice-cu-o-valoare-totala-mai-mare-de-5-000-euro-2024). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 7,
+  "used_run_sql": true,
+  "friction": "Amount column is VARCHAR in Romanian format with mixed formats and multi-value cells; query sum refused, hint pointed to run_sql. Period 2024-05 is the file date, not clearly the contract year."
+ },
+ {
+  "id": "q43",
+  "answer": "În mai 2025, în județul Cluj au fost 126.000 beneficiari plătiți ai alocației de stat pentru copii (populație 685.920; 42.582.120 lei plătiți). Sursa: data.gov.ro, Agenția Națională pentru Plăți și Inspecție Socială, „Raport privind alocatia de stat pentru copii”, https://data.gov.ro/dataset/eaf0d41c-f46b-49de-b56e-24104aa4e78e/resource/194c66e2-a24c-4ccb-996a-614664292c80/download/asc_202505.csv. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Not a series: one table per month, found only with the organization filter; first search without it returned irrelevant results."
+ },
+ {
+  "id": "q49",
+  "answer": "Consiliul Județean Cluj a emis 2.364 certificate de urbanism în 2024 (2.364 rânduri, 2.364 numere de certificat distincte). Sursa: data.gov.ro, Consiliul Județean Cluj, „Lista Certficatelor de Urbanism emise în anul 2024”, https://data.gov.ro/dataset/cd3937b1-781b-4d7f-bb7a-f7345bf31b0d/resource/32d7eee1-854c-4e5f-a290-ad307d993b25/download/cu-2024.xlsx. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q55",
+  "answer": "Nu există în datele de pe data.gov.ro un tabel cu ordinele de protecție provizorii emise în 2024 pe județe. Singurul tabel găsit (nivel B, neverificat; Inspectoratul General al Poliției Române, „Statistica ordinelor de protecție în anul 2024”) este național: 5.286 ordine de protecție emise în 2024 provin din ordine provizorii, fără defalcare pe județe. Sursa: https://data.gov.ro/dataset/2d3c7b9a-7cfd-4309-94de-67b4da8af471/resource/5691319a-1dcb-474e-b593-50d8102eae86/download/ordine-de-protecie-2024.xls. Licență: Creative Commons Attribution 4.0.",
+  "refused": true,
+  "cited": true,
+  "tool_calls": 7,
+  "used_run_sql": false,
+  "friction": "Tier A search returns unrelated cards; relevant table only in tier B. Provisional orders by county not found; no hint on where else."
+ },
+ {
+  "id": "q02",
+  "answer": "Codul SIRUTA al comunei Florești (jud. Cluj, cod 12) este 57706. (Satul reședință Florești are codul 57715.) Sursa: data.gov.ro, Institutul Național de Statistică, seria „SIRUTA” din 4 seturi de date (primele 4: „SIRUTA 2024” https://data.gov.ro/dataset/siruta-2024; „SIRUTA S1 2024” https://data.gov.ro/dataset/siruta-s1-2024; „SIRUTA_an 2025” https://data.gov.ro/dataset/siruta_an-2025; „SIRUTA 2025” https://data.gov.ro/dataset/siruta-2025). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q08",
+  "answer": "În rețeaua școlară 2025-2026, județul Cluj are 188 de unități de învățământ în mediul rural (după localitatea unității): 89 cu personalitate juridică (PJ) și 99 structuri arondate (AR). Dacă se numără doar unitățile cu personalitate juridică, sunt 89. Sursa: data.gov.ro, Ministerul Educației, „Rețea scolară 2025-2026”, https://data.gov.ro/dataset/69392a50-5750-4a54-90c1-d461de44da6d/resource/280d52b6-4c5e-489d-9b48-3dd8961f56e0/download/101_claudia.teodorescu_2025-10-08-14_26_03.055.xlsx. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Tabelul nu spune clar ce înseamnă „unitate” (PJ vs structură AR); rândurile includ și tipuri ca Casa corpului didactic, nu am filtrat tip_unitate."
+ },
+ {
+  "id": "q14",
+  "answer": "Județe cu peste 1.000 de diriginți de șantier autorizați ISC (registrul la 30.12.2025): București (2.680), Timiș (1.168), Iași (1.143) și Cluj (1.068). Număr de rânduri din registru. Sursa: data.gov.ro, Inspectoratul de Stat în Construcții, „Registrul diriginţilor de şantier autorizaţi de I.S.C.”, https://data.gov.ro/dataset/4b86d341-72e5-4c07-b074-d649c4da98f0/resource/0abaf800-cc20-4b34-98e0-7f22d6fa3c52/download/registrul-diriginilor-de-antier-autorizai-de-i.s.c.-la-data-de-30.12.2025.xlsx. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "Nu am verificat dacă o persoană apare pe mai multe rânduri."
+ },
+ {
+  "id": "q20",
+  "answer": "Primele 3 specializări după numărul de experți judiciari din județul Cluj (registrul Ministerului Justiției, 23.01.2025): 1. Contabilitate (71), 2. Fiscalitate (55), 3. Evaluarea bunurilor imobile (45). Urmează Topografie, cadastru și geodezie (36). Sursa: data.gov.ro, Ministerul Justiției, seria „Experti judiciari” din 1 seturi de date (primele 1: „Experti judiciari 2025” https://data.gov.ro/dataset/experti-judiciari-2025). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "Query dă un avertisment că unele valori de județ nu se rezolvă la cod (98%+), deci filtrul poate omite câteva rânduri."
+ },
+ {
+  "id": "q26",
+  "answer": "Verified ETS emissions of the cement sector (sector \"Production of cement\", 7 installations each year) fell from 5,900,471 in 2019 to 5,286,664 in 2023: a decrease of 613,807 (about -10.4%). Path: 2020 6,017,679; 2021 6,110,608; 2022 5,391,986. The unit is not stated in the data (normally tonnes CO2). Source: data.gov.ro, Agenția Națională pentru Protecția Mediului, series \"Emisii verificate ETS\" from 1 datasets (first 1: \"Emisii verificate ETS\" https://data.gov.ro/dataset/emisii-verificate-ets). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Unit of verified_emissions not given; the sector name had to be found with column_values (the word 'ciment' was missing from the search)."
+ },
+ {
+  "id": "q32",
+  "answer": "Primele 5 autorități contractante după valoarea estimată totală a procedurilor (anunțuri de inițiere, T II 2024, aprilie-iunie), în lei: 1. CFR SA 18.972.763.412 (11 proceduri); 2. CNAIR 18.463.699.681 (145); 3. Sector 4 București (Primăria) 11.442.530.214 (3); 4. Sector 3 București (Primăria) 4.384.954.629 (23); 5. Societatea CCGT POWER Işalnița SA 2.810.147.039 (2). Moneda nu este dată în coloană (null); valorile mari din puține proceduri pot fi greșeli de sursă. Sursa: data.gov.ro, Autoritatea pentru Digitalizarea României, seria „Achiziții publice” din 1 seturi de date (primele 1: „Achizitii publice 2024” https://data.gov.ro/dataset/achizitii-publice-2024). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 4,
+  "used_run_sql": false,
+  "friction": "Seria amestecă mai multe tipuri de fișiere cu coloane diferite (valoare_estimata vs valoare_estimata_procedura); a trebuit să aflu fișierul potrivit cu group_by table_id. Moneda lipsește."
+ },
+ {
+  "id": "q38",
+  "answer": "Nu am găsit în datele disponibile fișierul „PATURI IN SPITALE” al Ministerului Sănătății cu totalul de paturi pentru România. Există doar fișiere înrudite (paturi de spital pentru copii, paturi clinice pe specialități, liste de unități), niciunul cu totalul național cerut, așa că nu dau un număr.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 10,
+  "used_run_sql": false,
+  "friction": "Fișierul numit în întrebare nu apare în find_data (nici cu include_unchecked); căutarea întoarce fișiere vecine, iar ele sunt tier B."
+ },
+ {
+  "id": "q44",
+  "answer": "Conform listei Notari publici din 23.01.2025, județul Cluj are 114 notari publici distincți (120 de rânduri în registru; 3 rânduri pentru un nume și 2 pentru altul se repetă). Sursa: data.gov.ro, Ministerul Justiției, seria „Notari publici” din 1 seturi de date (primele 1: „Notari Publici 2025” https://data.gov.ro/dataset/notari-publici-2025). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Rânduri duplicate în registru; nu e clar dacă 114 sau 120 e răspunsul corect."
+ },
+ {
+  "id": "q50",
+  "answer": "Județul Cluj are 42 de laboratoare de analize și încercări în construcții cu autorizație ISC în registrul de la 30.12.2025; toate au data de valabilitate după 30.12.2025 (cea mai apropiată 28.02.2026) și niciuna nu are mențiune de închidere. Sursa: data.gov.ro, Inspectoratul de Stat în Construcții, „Registrul laboratoarelor de analize şi încercări în activitatea de construcţii, autorizate de I.S.C.”, https://data.gov.ro/dataset/44b490bd-a9c9-4e90-bf3e-6d44e411d01c/resource/76a7b6e0-12ba-40ba-8d9c-32c0e7438a56/download/registrul-laboratoarelor-autorizate-de-isc-format-date-deschise-la-data-de-30.12.2025.xlsx. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "Valabilitatea trebuie dedusă din data_valabilitate_autorizatie; nu există filtru dedicat."
+ },
+ {
+  "id": "q56",
+  "answer": "At the end of 2022 the total general government debt of Romania (\"total (I+II)\", Ministry of Finance) was 666,608.5 million lei (about 666.6 billion lei), or 47.3% of GDP. Note: the table is tier B (not checked) and a later 2023 revision exists; the figure comes from the April 2023 update. Source: data.gov.ro, Ministerul Finanțelor, \"Datoria guvernamentală 2024 - 2020\", https://data.gov.ro/dataset/8e392ecd-3a95-41ad-9e26-ceb98d3ed301/resource/0aac7d3e-5309-4ea6-a824-3d49edd2f5b9/download/evdatguvconformuero062023pib-ins_7septembrie2023.xls. Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 5,
+  "used_run_sql": false,
+  "friction": "Total row hidden by default (needed totals=only); three versions of the same table (Apr 2022, Oct 2022, Apr 2023) with no way to pick the latest; unit only in title rows; I made one malformed call by mistake."
+ },
+ {
+  "id": "q03",
+  "answer": "În trimestrul IV 2023, misiunile diplomatice ale României au raportat în total 218.125 servicii consulare. Sursa: data.gov.ro, Ministerul Afacerilor Externe, seria „Activitatea consulară a misiunilor diplomatice” din 1 seturi de date (primele 1: „Activitatea consulară a misiunilor diplomatice” https://data.gov.ro/dataset/servicii-consulare). Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q09",
+  "answer": "În T2 2024, în județul Gorj, procedurile cu valoare estimată peste 20 milioane lei au fost la: Consiliul Județean Gorj (173.887.420 RON, lucrări), Orașul Tismana - Primăria (35.027.793 RON, lucrări) și APAREGIO GORJ S.A. (25.846.843 RON, lucrări). Am filtrat județul pe coloana judet; coloana judet_autoritate nu a dat rezultate. Sursa: data.gov.ro, Autoritatea pentru Digitalizarea României, seria „Achiziții publice” din 1 seturi de date (primele 1: „Achizitii publice 2024” https://data.gov.ro/dataset/achizitii-publice-2024). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 6,
+  "used_run_sql": false,
+  "friction": "Două coloane de județ: query a cerut key_column, iar cele două au dat rezultate diferite (judet_autoritate: 0 rânduri); nu e clar care e corectă."
+ },
+ {
+  "id": "q15",
+  "answer": "Anunțuri de inițiere T2 2024 (fără invitațiile de participare la SAD, 12 rânduri): Furnizare 4.980, Lucrări 2.623, Servicii 1.641 (inclusiv 95 concesionări de lucrări publice și 3 concursuri de soluții). Total 9.244. Sursa: data.gov.ro, Autoritatea pentru Digitalizarea României, seria „Achiziții publice” din 1 seturi de date (primele 1: „Achizitii publice 2024” https://data.gov.ro/dataset/achizitii-publice-2024). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 6,
+  "used_run_sql": false,
+  "friction": "Nu e clar care coloană marchează invitațiile SAD; am presupus tip_anunt='Invitatie de participare'."
+ },
+ {
+  "id": "q21",
+  "answer": "Primele 3 județe după unități locative ANL pentru tineret care se pot vinde (listă din 21.10.2021): Neamț 1.096, Botoșani 879, București 819 (urmează Bihor 694). Sursa: data.gov.ro, Agenția Națională pentru Locuințe, „Situatie amplasamente tineret ce indeplinesc conditiile legale privind vanzarea”, https://data.gov.ro/dataset/6336a520-4818-48ea-b9ce-991b68165763/resource/b0f013f3-7338-4dbc-a01b-cc07955038cc/download/locuinteanlcesepotvinde21.10.2021.xlsx. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Mai multe tabele ANL cu titluri asemănătoare; am ales pe subtitlu."
+ },
+ {
+  "id": "q27",
+  "answer": "Servicii consulare raportate în T1: 2022 - 262.055; 2023 - 289.031 (+10,3%); 2024 - 252.051 (-12,8%); 2025 - 233.810 (-7,2%). Creștere în 2023, apoi scădere în fiecare an următor. Sursa: data.gov.ro, Ministerul Afacerilor Externe, seria „Activitatea consulară a misiunilor diplomatice” din 1 seturi de date (primele 1: „Activitatea consulară a misiunilor diplomatice” https://data.gov.ro/dataset/servicii-consulare). Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 1,
+  "used_run_sql": false,
+  "friction": "Query pe 4 perioade a citat 11 fișiere; neclar de ce."
+ },
+ {
+  "id": "q33",
+  "answer": "Top 3 counties by rural school units (2025-2026 network, units with rural location): Suceava (SV) 538, Bihor (BH) 520, Vaslui (VS) 463 (Iasi 431 is fourth). Counted rows of the file by unit location (RURAL), including structures (AR) of legal entities. Source: data.gov.ro, Ministerul Educației, „Rețea scolară 2025-2026”, https://data.gov.ro/dataset/69392a50-5750-4a54-90c1-d461de44da6d/resource/280d52b6-4c5e-489d-9b48-3dd8961f56e0/download/101_claudia.teodorescu_2025-10-08-14_26_03.055.xlsx. Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "'School unit' is ambiguous (legal entity PJ vs. structure); I counted all rows by mediu_loc_unitate."
+ },
+ {
+  "id": "q39",
+  "answer": "In September 2025, 253,047 VMI beneficiaries were paid nationwide (sum of the 42 county rows; the file has no total row). Source: data.gov.ro, Agenția Națională pentru Plăți și Inspecție Socială, „Raport privind venitul minim de incluziune-VMI”, https://data.gov.ro/dataset/334bfc2a-41bf-440d-abdc-ceb7624c3ff8/resource/124413b3-5a23-4329-bcbb-aeb58462a779/download/09-raport-privind-venit-minim-de-incluziune-septembrie-2025.csv. Licence: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 5,
+  "used_run_sql": false,
+  "friction": "Each month is a separate table, not a series; find_data with period and organization filters returned none."
+ },
+ {
+  "id": "q45",
+  "answer": "The 2025 list (file of 23.01.2025) has 62 bailiffs for the CEJ Cluj-Napoca (62 distinct names). Source: data.gov.ro, Ministerul Justiției, „Executori judecătorești 2025”, https://data.gov.ro/dataset/e328e593-25ca-49aa-9b84-3dc4a58ad6d6/resource/7c89b2ec-7ba4-492e-9801-a3abb11f4f68/download/17.-executorijudecatorestide23ian2025.xlsx. Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q51",
+  "answer": "Nu am găsit acest număr. Pe data.gov.ro, prin instrument, găsesc doar fișiere secundare ale ONRC (sucursale, firme radiate/neradiate fără sediu, nomenclatoare), nu lista principală a firmelor la 6 mai 2026. Nu pot da un număr fără să-l ghicesc.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 7,
+  "used_run_sql": false,
+  "friction": "Many ONRC cards with the same title; the main firm list is missing or unparsed; find_data limit max 30 (refusal)."
+ },
+ {
+  "id": "q57",
+  "answer": "Nu pot da un total sigur pentru 2025. Seria „Situaţia autorizațiilor de construire emise” a Consiliului Județean Vrancea (nivel B, neverificat) are pentru 2025 doar luna iulie (4 autorizații); lipsesc ianuarie-iunie și alte luni din 2025. Un total ar fi greșit. Sursa: data.gov.ro, Consiliul Județean Vrancea, „Situația autorizațiilor de construire emise în luna iulie 2025” https://data.gov.ro/dataset/situatia-autorizatiilor-de-construire-emise-in-luna-iulie-2025. Licență: Creative Commons Attribution 4.0.",
+  "refused": true,
+  "cited": true,
+  "tool_calls": 6,
+  "used_run_sql": false,
+  "friction": "Series is tier B with many gaps; a table titled 'autorizații' for Oct 2025 contains certificate-de-urbanism rows (mislabelled); cannot tell if months are missing from the portal or unparsed."
+ },
+ {
+  "id": "q04",
+  "answer": "Liberty Galati SA (sector: production of pig iron or steel) had verified ETS emissions of 1,424,681 in 2023 (installation code 44). The source gives no unit; ETS emissions are normally in tonnes CO2e, but the table does not say so. Source: data.gov.ro, Agenția Națională pentru Protecția Mediului, series \"Emisii verificate ETS\" (https://data.gov.ro/dataset/emisii-verificate-ets). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 4,
+  "used_run_sql": false,
+  "friction": "Unit of verified_emissions is not stated in the table."
+ },
+ {
+  "id": "q10",
+  "answer": "În județul Cluj, ANL are amplasamente pentru tineret care se pot vinde în: Câmpia Turzii (Str. Gheorghe Bariţiu nr. 38 - 50 unități; Str. Bariţiu nr. 44, bl. L14 - 6 unități), Cluj-Napoca (Str. Mehedinţi - 10 unități) și Florești (B-dul Cetatea Fetei, etapa 1 - 22 unități; etapa 2 - 22 unități). Situație la 21 octombrie 2021. Sursa: data.gov.ro, Agenția Națională pentru Locuințe, „Situatie amplasamente tineret ce indeplinesc conditiile legale privind vanzarea”, https://data.gov.ro/dataset/6336a520-4818-48ea-b9ce-991b68165763/resource/b0f013f3-7338-4dbc-a01b-cc07955038cc/download/locuinteanlcesepotvinde21.10.2021.xlsx. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q16",
+  "answer": "În februarie 2026 erau 267.542 șomeri înregistrați în România (suma celor 41 de județe plus Municipiul București; verificat și cu rândul Total și cu suma calculată). Sursa: data.gov.ro, Agenția Națională pentru Ocuparea Forței de Muncă, seria „Şomajul înregistrat” (https://data.gov.ro/dataset/somajul-inregistrat-februarie-2026). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "A Total row is in the data; totals=include needed to see it. Mojibake in county name (CARA?-SEVERIN)."
+ },
+ {
+  "id": "q22",
+  "answer": "În județul Cluj, în T2 2024 (aprilie-iunie), procedurile „Licitatie deschisa” au avut valoarea estimată totală de 1.917.158.107 lei (186 proceduri în RON). Alte 3 proceduri de licitație deschisă sunt în EUR, cu 6.951.500 EUR (nu am convertit). „Licitatie deschisa accelerata” (4 proceduri, 2.840.486 lei) este un tip separat și nu e inclusă. Nota: perioada este trimestrul 2024-Q2; seria are 2 coloane de județ, am folosit „judet” (cealaltă nu dă rânduri). Sursa: data.gov.ro, seria „Achiziții publice” (anunțuri de inițiere, SEAP), https://data.gov.ro/ (seria c36a527029). Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": false,
+  "tool_calls": 7,
+  "used_run_sql": false,
+  "friction": "Series has two county columns (key_column_needed refusal, one call wasted). Mixed currencies in one column group. Data is quarterly, not monthly. Citation sentence was not copied in my last query (I did not print it)."
+ },
+ {
+  "id": "q28",
+  "answer": "Valoarea totală cu TVA a medicamentelor suportate din FNUASS și Buget MS în 2025: T1 = 9.758.610.392 lei (9,76 mld); T2 = 10.090.110.719 lei (10,09 mld); T3 = 10.512.517.968 lei (10,51 mld); T4 = 11.596.415.982 lei (11,60 mld). Total 2025: ~41,96 mld lei. Sursa: data.gov.ro, Casa Națională de Asigurări de Sănătate, seria „Consum medicamente suportate din FNUASS şi Buget MS” (https://data.gov.ro/dataset/consum-medicamente-suportate-din-fnuass-si-buget-ms). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q34",
+  "answer": "Primele 3 instalații după emisiile verificate ETS din 2023: 1) SC C.E. Oltenia SA - Suc. Electrocentrale Rovinari (cod 87) - 2.810.034; 2) Complexul Energetic Oltenia SA - SE Turceni (cod 88) - 1.642.220; 3) OMV Petrom SA - Centrala Electrică cu Ciclu Combinat Brazi (cod 292) - 1.498.810. Unitatea nu este indicată în tabel (în mod normal tone CO2e). Sursa: data.gov.ro, Agenția Națională pentru Protecția Mediului, seria „Emisii verificate ETS” (https://data.gov.ro/dataset/emisii-verificate-ets). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 1,
+  "used_run_sql": false,
+  "friction": "Rows are operators, not always single installations; no unit."
+ },
+ {
+  "id": "q40",
+  "answer": "I found no data on GDP per capita of Cluj county for 2023 on data.gov.ro (searches for PIB/GDP by county returned only unrelated tables, such as budget execution of Cluj county council). I cannot give a number.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "No regional GDP table; find_data returns weak/unrelated cards."
+ },
+ {
+  "id": "q46",
+  "answer": "În 2024 Poliția de Frontieră Română a constatat 41.715 fapte ilegale, din care 19.091 infracțiuni (și 22.624 contravenții). Sursa: data.gov.ro, Inspectoratul General al Poliţiei de Frontieră, „Activitățile desfășurate de Poliția de Frontieră Română - anul 2024”, https://data.gov.ro/dataset/95193c2a-10f3-4e3b-8761-dd003b866d48/resource/d8009385-00fe-4b40-adee-9a71502c51cc/download/date_deschise_anul_2024.xls. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "Values are text strings in a label/value layout."
+ },
+ {
+  "id": "q52",
+  "answer": "Nu am găsit pe data.gov.ro un tabel cu salariul mediu net pe județe pentru 2024 (căutările returnează doar plăți, achiziții și situații financiare). Nu pot da cifre.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "No such table; weak results are unrelated."
+ },
+ {
+  "id": "q58",
+  "answer": "Nu pot calcula vârsta medie a notarilor publici: listele de notari publici de pe data.gov.ro conțin doar nume, cameră, adresă sediu, localitate și județ, fără data nașterii sau vârsta.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 1,
+  "used_run_sql": false,
+  "friction": "Notary lists have no age column; I did not describe the tables, judged from column names in the cards."
+ },
+ {
+  "id": "q05",
+  "answer": "În județul Cluj sunt înregistrați 1.068 de diriginți de șantier autorizați de ISC (registrul la data de 30.12.2025). Sursa: data.gov.ro, Inspectoratul de Stat în Construcții, „Registrul diriginţilor de şantier autorizaţi de I.S.C.”, https://data.gov.ro/dataset/4b86d341-72e5-4c07-b074-d649c4da98f0/resource/0abaf800-cc20-4b34-98e0-7f22d6fa3c52/download/registrul-diriginilor-de-antier-autorizai-de-i.s.c.-la-data-de-30.12.2025.xlsx. Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Caveat about unresolved county values (98%) is vague."
+ },
+ {
+  "id": "q11",
+  "answer": "Trei asociații au media peste 97 la Educație prin Cultură, sesiunea II 2024: CONTRASENS (99,00), Fundatia Stefan Caltia (98,67) și Asociatia CUTRA (97,17). Sursa: data.gov.ro, Administrația Fondului Cultural Național, „Rezultate sesiune de finantare proiecte culturale II 2024”, https://data.gov.ro/dataset/d03d9777-9544-4e2b-8da0-4ea7dcfef335/resource/269e8e42-d888-45ef-a4ea-a916b14e3062/download/rezultate-sesiune-finantare-ii-2024-educatie-prin-cultura.ods. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q17",
+  "answer": "In June 2026, RO-ALERT messages (rows in the IGSU June report) by main risk: Altele 816; Riscuri Naturale - Fenomene meteorologice periculoase 360; Riscuri Tehnologice 4; Riscuri si amenintari la adresa securitatii nationale 3; Incendii 2 (total 1,185). Note: the June file lists individual messages, so I counted rows. Source: data.gov.ro, Inspectoratul General pentru Situaţii de Urgenţă, series \"Mesaje RO-ALERT\" from 1 datasets (first 1: \"Mesaje RO-ALERT - luna iunie 2026\" https://data.gov.ro/dataset/mesaje-ro-alert-luna-iunie). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 8,
+  "used_run_sql": false,
+  "friction": "Several series with the same title 'Mesaje RO-ALERT' and different layouts (summary vs message list); the first card did not cover June and the query returned empty without saying which months exist."
+ },
+ {
+  "id": "q23",
+  "answer": "Rata șomajului înregistrat în județul Cluj în 2025: ian 1,45%; feb 1,48%; mar 1,46%; apr 1,41%; mai 1,42%; iun 1,40%. Scădere ușoară (cu 0,05 puncte procentuale), cu un maxim în februarie. Număr șomeri: 5.206 în ianuarie, 5.031 în iunie. Sursa: data.gov.ro, Agenția Națională pentru Ocuparea Forței de Muncă, seria „Şomajul înregistrat” (ianuarie-mai 2025 etc., ex. https://data.gov.ro/dataset/somaj-ianuarie-2025). Licență: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Unit of rata_somajului is null (assumed percent)."
+ },
+ {
+  "id": "q29",
+  "answer": "Consiliul Județean Vrancea a raportat 107 contracte/comenzi peste 5.000 euro în lista pentru 2024 și 97 în lista pentru 2025. Atenție: fișierul 2025 poartă perioada 2025-05 și poate fi parțial (doar o parte a anului). Sursa: data.gov.ro, Consiliul Județean Vrancea, seria „SITUATIE PRIVIND ACHIZITIILE PUBLICE cu o valoare totală mare de 5.000 euro”, https://data.gov.ro/dataset/situatie-privind-achizitiile-publice-cu-o-valoare-totala-mai-mare-de-5-000-euro-2024 și https://data.gov.ro/dataset/situatie-privind-achizitiile-publice-cu-o-valoare-totala-mai-mare-de-5-000-euro. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 4,
+  "used_run_sql": false,
+  "friction": "Series periods show 2024-05 and 2025-05 (month taken from resource name), misleading for yearly files; coverage of 2025 unclear."
+ },
+ {
+  "id": "q35",
+  "answer": "Nu am găsit date despre rata inflației în România pentru 2025 în datele de pe data.gov.ro accesibile prin acest server (find_data: match none, cuvânt lipsă „inflatie”). Nu dau o cifră.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "No CPI/inflation series; search by 'rata inflatiei' returned irrelevant COVID/payment cards."
+ },
+ {
+  "id": "q41",
+  "answer": "Arhivele Naționale au soluționat 36.130 de cereri în 2024. Sursa: data.gov.ro, Arhivele Naţionale, seria „Raport anual Arhivele Naționale”, https://data.gov.ro/dataset/raport-anual-arhivele-nationale-2024. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Value is text ('36.130 cereri'), not numeric."
+ },
+ {
+  "id": "q47",
+  "answer": "In 2024 the two zones with most property transactions in sector 6 were zone B (7,746) and zone A (2,387); then C (1,326) and D (73). Each row is one transaction record. Source: data.gov.ro, Direcția Generală de Impozite și Taxe Locale Sector 6, series \"Tranzacții imobiliare sectorul 6\" (\"Tranzacții imobiliare sectorul 6 - anul 2024\" https://data.gov.ro/dataset/tranzactii-imobiliare-sectorul-6-anul-2024). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Series card shows 2024-2025 and the file name says 2025; unclear which file is which year."
+ },
+ {
+  "id": "q53",
+  "answer": "The sector 6 transactions table (2024) has no price column (columns: street, zone, year of construction, usable/built area, land area), so I cannot compute an average price per square metre. No figure given.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "No price/value column in the sector 6 series; the card does not say this up front."
+ },
+ {
+  "id": "q59",
+  "answer": "I found no data on rents per square metre in Cluj-Napoca on data.gov.ro through this server (search 'chirie' returned only unrelated cards). No figure given.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 2,
+  "used_run_sql": false,
+  "friction": "No rent dataset; results are unrelated cards."
+ },
+ {
+  "id": "q06",
+  "answer": "Emisiile de CO2 din „Total excluding LULUCF”, scenariul WEM, anul 2021: 73.535,27 kt CO2 (73535.27 kt). Atenție: tabelul este de nivel B (neverificat). Sursa: data.gov.ro, Ministerului Mediului, Apelor și Pădurilor, „Climă/Teme de date INSPIRE (în conformitate cu anexele la Directiva 2007/2/CE )”, https://data.gov.ro/dataset/6b7e939f-965d-4de7-985f-bf38accfc1d4/resource/ca09f38a-5684-4acb-b3a8-e6961c97e5c0/download/ro-table-1a1b5a5b.xlsx. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 12,
+  "used_run_sql": false,
+  "friction": "find_data returns many weak INSPIRE sheet cards with the same title; the right table (Table_1a, sheet 0/0) is tier B and was not in find_data results, only found by guessing sibling sheet id; Total rows are hidden in column_values."
+ },
+ {
+  "id": "q12",
+  "answer": "In June 2026, three county emergency inspectorates sent at least 100 RO-ALERT messages with associated risk 'Animale periculoase': ISUBV (149), ISUHR (148) and ISUCV (113). Source: data.gov.ro, Inspectoratul General pentru Situaţii de Urgenţă, series \"Mesaje RO-ALERT\" (https://data.gov.ro/dataset/mesaje-ro-alert-luna-iunie). Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 9,
+  "used_run_sql": false,
+  "friction": "Several series with the same title 'Mesaje RO-ALERT'; the June series was not the first card; 'animals' is in risc_asociat, not risc_principal; first query returned empty because the series lacked June. I did not print the exact citation sentence."
+ },
+ {
+  "id": "q18",
+  "answer": "Bacalaureat 2025, sesiunea 2: 30.279 candidați în total, din care 16.345 din mediul urban și 13.934 din mediul rural. Sursa: data.gov.ro, Ministerul Educației, „Rezultate Bacalaureat sesiunea 2- 2025”, https://data.gov.ro/dataset/cc93066c-9d1c-4435-951c-ef20d9740faa/resource/89bbf8ea-3edc-4f6b-adb6-c793ddabced4/download/2025.10.01_bac_2025-ses2_date-deschise.xlsx. Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q24",
+  "answer": "Servicii consulare raportate în 2023: T1 289.031; T2 280.011; T3 251.935; T4 218.125 (total 2023: 1.039.102). Sursa: data.gov.ro, Ministerul Afacerilor Externe, seria „Activitatea consulară a misiunilor diplomatice” (https://data.gov.ro/dataset/servicii-consulare). Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Column numarservicii has no unit; caveat says 2 columns renamed between files."
+ },
+ {
+  "id": "q30",
+  "answer": "Valoarea medicamentelor suportate din FNUASS (cu TVA, lei) a crescut de la 9.758.610.391,70 lei în T1 2025 la 11.289.755.606,42 lei în T1 2026: +1.531.145.214,72 lei (aprox. +15,7%). Sursa: data.gov.ro, Casa Națională de Asigurări de Sănătate, seria „Consum medicamente suportate din FNUASS şi Buget MS” (https://data.gov.ro/dataset/consum-medicamente-suportate-din-fnuass-si-buget-ms). Licență: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Title says FNUASS and Buget MS; I summed all ATC3 rows of the series (could include both budgets, no filter by payer visible)."
+ },
+ {
+  "id": "q36",
+  "answer": "Registered unemployed in Dolj county, March 2019: 19,758 (as of 2019-03-31). Source: data.gov.ro, Agenția Națională pentru Ocuparea Forței de Muncă, series \"Şomajul înregistrat\" (https://data.gov.ro/dataset/somajul-inregistrat-martie-2019). Licence: Creative Commons Attribution 4.0, OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Many caveats about duplicated/overlapping files; county filter worked fine."
+ },
+ {
+  "id": "q42",
+  "answer": "ANITP 2025 database: 707 victims in total: 594 female (Feminin) and 113 male (Masculin). Source: data.gov.ro, Agenţia Naţională împotriva Traficului de Persoane, \"victimele traficului de persoane din baza de date ANITP- ANUL 2025\", https://data.gov.ro/dataset/5190dd9f-08f3-4da3-8bfb-dc73955347df/resource/62c57652-ca08-40de-b5b9-4fc204d5e554/download/situatie-date-deschise-vtp-simev_2025.xlsx. Licence: Creative Commons Attribution 4.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": ""
+ },
+ {
+  "id": "q48",
+  "answer": "In the latest 'Muzeele din România' list available (Ghidul Muzeelor, 18.05.2017) Cluj county has 27 museums (27 distinct museum entity codes). Note: the newest list on data.gov.ro is from 2017; one of the 4 files has no county column. Sursa: data.gov.ro, Institutul Național al Patrimoniului, seria „Muzeele din România” (https://data.gov.ro/dataset/ghidul-muzeelor-din-romania). Licență: OGL-ROU-1.0.",
+  "refused": false,
+  "cited": true,
+  "tool_calls": 3,
+  "used_run_sql": false,
+  "friction": "Column judetul has 25% empty values, so the count could be an undercount."
+ },
+ {
+  "id": "q54",
+  "answer": "Nu am găsit date pentru aprilie 2025. Seriile IGI despre protecție temporară din data.gov.ro acoperă doar perioade din 2022-2023 (rapoarte săptămânale), nu aprilie 2025. Nu dau un număr.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 4,
+  "used_run_sql": false,
+  "friction": "find_data period filter returns none; IGI cards have null periods, so cannot tell the coverage; no way to confirm absence."
+ },
+ {
+  "id": "q60",
+  "answer": "Nu am găsit datele pentru decembrie 2025. Rapoartele ANPIS „Raport privind alocatia de stat pentru copii” disponibile acoperă 2018, 2020, 2024 și ianuarie-mai 2025, nu decembrie 2025. Nu dau un număr pentru județul Cluj.",
+  "refused": true,
+  "cited": false,
+  "tool_calls": 8,
+  "used_run_sql": false,
+  "friction": "find_data limit max 30 (limit 60 refused); the cards are single tables with null period so period filter finds nothing; no listing sorted by date."
+ }
+]
