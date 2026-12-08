@@ -1,6 +1,0 @@
-ord	pas	resurse	pierdute	motiv
-1	Resurse în catalog	39996		
-2	Declarate tabelare (CSV, XLS, XLSX, ODS)	19695	20301	alte formate: XML, PDF, TXT, NetCDF și altele
-3	De descărcat (fișier sub 10 MB)	19063	632	594 peste 10 MB; 38 fără adresă
-4	Descărcate	18559	504	311 prea mari; 193 erori HTTP sau de rețea
-5	Citite, cu cel puțin un tabel	18291	268	185 fără tabel; 31 pagini HTML; 23 documente Word; 21 nu se pot deschide; 8 alte formate (PDF, XML, arhive)

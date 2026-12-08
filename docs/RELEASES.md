@@ -1,5 +1,6 @@
 # Releases
 
+- v0.47.0 — 2026-12-08 — The data.gov.ro data API (pipeline, API, MCP, explorer) moved to `gov2-ro/data.gov.ro`; this repo keeps the portal statistics.
 - v0.46.0 — 2026-12-08 — Refresh to wave 3 (first run of `tools/refresh.py`); question run 5: 58 of 60 by hand; q56 key is answerable.
 - v0.45.1 — 2026-12-08 — Search stems keep 5 letters or more (`someri` no longer finds "Someș"); the refresh preflight checks the API packages.
 - v0.45.0 — 2026-12-08 — P12d: one refresh command (`tools/refresh.py`, `tools/check-ground-truth.py`); `mirror-files.py` skips unchanged failed files (`--retry-failed`).

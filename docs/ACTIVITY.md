@@ -1,5 +1,15 @@
 # Activity
 
+## 2026-12-08 — The data.gov.ro data API moved to its own repo (Opus)
+
+**Done**
+- The owner asked for an own repo for the data (2026-12-08). `git filter-repo` copied the data.gov.ro files with their history to `gov2-ro/data.gov.ro` (`~/xdev/g2/data.gov.ro`): the pipeline, `api.py`, `explorer/`, `eval/`, `deploy/`, `tools/`, the specs and briefs P10 to P13, the quality reports and their tests.
+- This repo removed those files (the history keeps them). It keeps the portal statistics (P1 to P7) and the shared `fetch-datasets.py` and `fetch-fields.py` (P8), with `tests/test_fetch_fields.py`.
+- The backlog items P10 to P14 and P9b, and two data.gov.ro defects, moved too.
+
+**Decided**
+- `fetch-fields.py` stays here as well: `browse.py` and `report.py` read `fields.jsonl` for the dataset browser. Cost of one copy only: the statistics site loses the column names.
+
 ## 2026-12-08 — Refresh to wave 3, search stem fix, question run 5 (Opus)
 
 **Done**

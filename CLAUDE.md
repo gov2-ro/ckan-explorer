@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Python scripts that collect dataset metadata from public CKAN open-data portals (data.gov.ro, data.humdata.org, catalog.data.gov, data.gov.sg, africaopendata.org, katalog.data.go.id, ...) for analysis of publishing activity per organization. Background doc: [CKAN data analyzer](https://docs.google.com/document/d/1Emrco1IWSVUrHCGGPlFBf8qqCEucECJi/). There is no build, test suite, linter, or requirements file.
+Python scripts that collect dataset metadata from public CKAN open-data portals (data.gov.ro, data.humdata.org, catalog.data.gov, data.gov.sg, africaopendata.org, katalog.data.go.id, ...) for analysis of publishing activity per organization. Background doc: [CKAN data analyzer](https://docs.google.com/document/d/1Emrco1IWSVUrHCGGPlFBf8qqCEucECJi/). There is no build, linter, or requirements file.
+
+**The data.gov.ro data API moved out on 2026-12-08** (pipeline, `api.py`, MCP, explorer, question set): `gov2-ro/data.gov.ro`, folder `~/xdev/g2/data.gov.ro`, public address `data.gov2.ro/alfa/`. Work on it there, not here. This repo keeps the portal statistics (P1 to P7). `fetch-datasets.py` and `fetch-fields.py` are in both repos.
 
 ## Running (preferred)
 
-Dependencies (install manually): `requests`, `tqdm`. `parse-tables.py` (P10) also needs `python-calamine` and `duckdb`; its tests skip without them. `api.py` (P10d) needs `fastapi`, `uvicorn`, `mcp` and `duckdb`: `python api.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl` serves on 127.0.0.1:8010 (`/docs` for OpenAPI, `/mcp` for MCP).
+Dependencies (install manually): `requests`, `tqdm`.
 
 ```sh
 python fetch-datasets.py <ckan_instance_url> [--out DIR]   # default out: data/<hostname>/
