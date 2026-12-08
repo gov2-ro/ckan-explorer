@@ -53,6 +53,7 @@ Run the tests with `python -m unittest discover tests`.
 python tools/refresh.py --base PARSED_OLD --out PARSED_NEW --bundle BUNDLE_NEW [--fetch] [--mirror --max-requests 300] [--python PYTHON] [--dry-run]
 ```
 
+- `--python` must have the pipeline packages and the API packages (`requirements-api.txt`, `python-calamine`, `requests`, `tqdm`): the value index step imports `api.py`.
 - `--out` must not exist. The base folder, `data/data.gov.ro/` and the current bundle stay unchanged.
 - `--fetch` writes a new catalog to `data/data.gov.ro-<date>/`. The later steps use it.
 - `--mirror` fetches new files. The run stops if more files need a fetch than `--max-requests`.

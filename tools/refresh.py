@@ -107,7 +107,7 @@ class Run:
         if not os.path.exists(self.py):
             errs.append('python not found: ' + self.py)
         else:
-            r = subprocess.run([self.py, '-I', '-c', 'import duckdb, python_calamine, requests, tqdm'],
+            r = subprocess.run([self.py, '-I', '-c', 'import duckdb, python_calamine, requests, tqdm, fastapi, mcp'],
                                capture_output=True, text=True)
             if r.returncode:
                 errs.append('python lacks a module: ' + r.stderr.strip().splitlines()[-1])
