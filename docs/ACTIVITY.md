@@ -1,5 +1,48 @@
 # Activity
 
+## 2026-12-08 — P12d: one refresh command (Sonnet), and Opus reviews of P10e2 and P12d
+
+**Done**
+- **P10e2 accepted** (Opus review). 75 of 75 API tests pass (run again by Opus). The key filter is `column IN (?, ...)` with bound parameters and a quoted column name. The measures match the ground truth for q01, q23, q31 and q36.
+- **The q16 gap is closed in `link-keys.py` (Opus).** The ANOFM file of 2026-02 writes `CARA?-SEVERIN`, so `county="CS"` missed 3,711 people (263,831 instead of 267,542). Now a `?` or U+FFFD stands for one letter, and the value resolves when exactly one county name fits. Too few known letters (fewer than 3) give no code. Tests: `CARA?-SEVERIN`, `BIHO?`, `C?`, `??`. The fix takes effect at the next `link-keys.py` run.
+- **P12d (Sonnet): `tools/refresh.py`** runs 11 steps (preflight, fetch, mirror, copy, parse, enrich, link-keys, value index, ground truth, quality report, bundle). Each step writes its own log; `refresh.json` keeps the command, the exit code, the time and the counts; `--from-step` starts again after a failure. **`tools/check-ground-truth.py`** compares the SQL of `eval/questions.json` on two folders. 4 tests pass. A README section is added.
+- **First real run (w2 → w3, `--fetch --mirror --max-requests 300`):** preflight 0.3 s; fetch 235.8 s (5,277 datasets, the same count as the catalog of 2026-12-03); then a stop at the mirror step: 468 files to fetch > 300.
+- **`mirror-files.py` (Opus):** a file whose last attempt failed (too_large, error, http_error) and whose catalog size and date did not change is skipped. `--retry-failed` asks again for such files. `--dry-run` now prints `to fetch`. On the new catalog: `to fetch: 3` (with `--retry-failed`: 468). New test: `test_failed_is_skipped_unless_retry_failed`.
+
+**Hard**
+- The 468 files were 322 too large, 138 network errors, 5 HTTP errors, 2 changed and 1 new. So the catalog changed by 3 files in 5 days, and the mirror asked again for 465 known failures at each run.
+
+**Decided**
+- **Skip known failures by default (Opus), not a higher cap.** Rationale: a weekly refresh must not send about 470 requests that fail again to a slow public server. Cost: a file that failed for a short network fault waits for a `--retry-failed` run; the backlog has a monthly retry.
+- **refresh.py counts the files to fetch itself** (Sonnet), because the dry run printed only the selected files. The dry run now prints both.
+- **County names in the API resolve from the raw values in `key_values`** (Sonnet), not from `judete.csv`, because the bundle has no reference files. Cost: a name that no table writes does not resolve; a 2-letter code always resolves.
+
+## 2026-12-08 — P10e2: key columns in the API and the MCP (Sonnet; Opus reviews)
+
+**Done**
+- `api.py` attaches `keys.duckdb` read only (`Api._attach_keys`). Without it: `keys_unavailable` refusals, `/v1/health` `keys: false`, the rest as before.
+- `describe` (both details): `key`, `resolved_share`, and for a county column `county_codes`. `find_data`: `county`, `cui`. `query`: `county`, `cui`, `siruta`, `key_column`; raw values from `key_values`, cast to the column type; in a series each file uses its own source column (mapped to the canonical name by `series_columns`) and its own raw values, grouped by equal value sets. `column_values`: `code` for each value of a key column.
+- REST `GET /v1/keys/county/{code}` and `/v1/keys/cui/{cui}` (items, tier filter, paging, names of tax IDs with the `institutii-publice` sentence). `tools/build-bundle.py` copies a filtered `keys.duckdb`. Spec section "Additions of P10e2" in `docs/specs/P12-mcp.md`.
+- Tests: 75 of 75 (`tests/test_api.py`; 9 new: describe, find_data, raw values and the DOUBLE and BIGINT casts, series, two columns, column_values, REST keys, no keys file, bundle).
+
+**Measured** (w2, `--rate-limit 900`, port 8014)
+- Questions: q01 (Dolj, 2026-02) 20,368 = ground truth. q23 (Cluj, 2025-01 to 06) 1.45 1.48 1.46 1.41 1.42 1.40 = ground truth. q36 (table 8bc45902, DJ) 19,758 = ground truth. q31: top 5 of 42 calls with `county=` is DJ 20,368, SV 13,334, GL 10,733, VS 9,891, AG 9,792 = ground truth. q16: the sum of the 42 calls is **263,831, not 267,542**.
+- `GET /v1/keys/county/CJ`: 1,589 tables, 287 series (2,949 files in series), 1,876 items; 0.21 s cold, 0.08 s warm. `GET /v1/keys/cui/4221306` (Ministerul Finantelor): 22 tables, 19 series, name and county from `cui_names`, 0.023 s.
+- Startup 2.1 to 2.35 s ("ready in", two starts; before P12b4 notes: 1.3 to 2.3 s). The attach costs nothing; the county map is read on first use (0.8 s for the 2.2 M rows, once). Peak RSS 649 MB after about 120 calls (peak footprint 283 MB).
+
+**Hard**
+- **q16 differs by 3,711, exactly the row `CARA?-SEVERIN` (Caras-Severin) of the ANOFM file of 2026-02.** The source file has a damaged `?`; `link-keys.py` resolves no code for it (the column shows `resolved_share` 0.966; `column_values` shows `code: null`). The filter cannot find it. I did not change `link-keys.py` (outside the brief). `query` now warns in a caveat when the key column resolves under 99.5% of its values. Backlog P10e2b.
+- The tests could not edit `enrich.duckdb` after `make_enrich` with the value index: the build keeps the file attached in the process. The new table of the fixture goes into `make_enrich` instead.
+- The MCP instructions text has a test bound of 1,500 characters; a new sentence broke it, so the key arguments are in the tool docstrings only.
+
+**Decided**
+- **County names are resolved from `key_values`, not from `judete.csv`.** Rationale: the bundle has no reference file, and the names that the tables write are the names a user types. Cost: a name that no table writes does not resolve (a code always does).
+- **A key filter is `column IN (raw values)`, exact, not folded.** The raw values are the values in the files, so an exact match is right and uses no function on the column. Cost: none seen.
+- **A series member without the key column gives no rows** (and a caveat says how many files). The other choice (keep all its rows) would return rows that do not match the county.
+- **Two key columns of one kind refuse and ask for `key_column`** (brief). In a series the same rule holds for canonical columns.
+- **REST `rows` is the table size, not the matching count.** An exact count would scan each parquet file (about 1,900 for Cluj). Backlog P10e2c.
+- **Unknown county in REST: 404; bad tax ID: 400.**
+
 ## 2026-12-08 — Opus review of P12b4 (MCP round 4)
 
 **Done**

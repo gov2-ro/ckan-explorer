@@ -71,6 +71,16 @@ class T(unittest.TestCase):
         self.run_main(c, out)
         self.assertEqual(len(open(os.path.join(out, 'manifest.jsonl')).readlines()), 2)
 
+    def test_failed_is_skipped_unless_retry_failed(self):
+        c = catalog(self.tmp, {'p': [res('big', url='http://127.0.0.1:%d/big/big.csv' % PORT, size=None)]})
+        out = os.path.join(self.tmp, 'out')
+        self.run_main(c, out, '--max-mb', '0.001')                     # 3,000 bytes > 1,048 bytes: too_large
+        self.run_main(c, out, '--max-mb', '0.001')                     # unchanged catalog entry: no new request
+        mpath = os.path.join(out, 'manifest.jsonl')
+        self.assertEqual([json.loads(l)['status'] for l in open(mpath)], ['too_large'])
+        self.run_main(c, out, '--max-mb', '0.001', '--retry-failed')   # asked again on purpose
+        self.assertEqual(len(open(mpath).readlines()), 2)
+
     def test_manifest_record_fields(self):
         c = catalog(self.tmp, {'p': [res('a')]})
         out = os.path.join(self.tmp, 'out')

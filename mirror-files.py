@@ -3,11 +3,13 @@
 Usage:
   python mirror-files.py --catalog data/data.gov.ro/datasets.jsonl --out DIR \
       [--since YYYY-MM-DD] [--formats csv,xls,xlsx,ods] [--max-mb 10] [--sleep 0.5] \
-      [--limit N] [--max-requests 6500] [--dry-run]
+      [--limit N] [--max-requests 6500] [--retry-failed] [--dry-run]
 
 A dataset qualifies when one of its resources has `created` on or after --since.
 All its resources in --formats, with a size of --max-mb or less (or unknown), are fetched.
 Output: <out>/<resource_id>/<file name> and <out>/manifest.jsonl (one line per attempt).
+A resource whose size and last_modified in the catalog did not change since its last attempt is skipped:
+after `ok`, always; after a failure (too_large, error, http_error), unless --retry-failed is given.
 Standard library only.
 """
 import argparse, hashlib, json, os, re, sys, time, urllib.error, urllib.request
@@ -75,9 +77,12 @@ def load_manifest(path):
     return last
 
 
-def unchanged(m, r):
-    return bool(m) and m['status'] == 'ok' and m.get('last_modified') == r.get('last_modified') \
-        and m.get('size') == r.get('size')
+def unchanged(m, r, retry_failed=False):
+    """True when the last attempt needs no new request: the catalog size and date are the same, and the attempt
+    was `ok`, or it failed and --retry-failed is not given (P12d: a weekly refresh must not ask again for 465 known failures)."""
+    if not m or m.get('last_modified') != r.get('last_modified') or m.get('size') != r.get('size'):
+        return False
+    return m['status'] == 'ok' or not retry_failed
 
 
 def fetch(url, dest, max_bytes, counter):
@@ -135,13 +140,16 @@ def main(argv=None):
     ap.add_argument('--sleep', type=float, default=0.5)
     ap.add_argument('--limit', type=int)
     ap.add_argument('--max-requests', type=int, default=6500)
+    ap.add_argument('--retry-failed', action='store_true', help='also request files whose last attempt failed and whose catalog entry did not change')
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args(argv)
     max_bytes = int(a.max_mb * 1024 * 1024)
     items = select(a.catalog, a.since, set(a.formats.lower().split(',')), max_bytes)
     if a.dry_run:
+        last = load_manifest(os.path.join(a.out, 'manifest.jsonl'))
         print('files:', len(items), 'known bytes:', sum(size_of(r) or 0 for _, r in items),
-              'unknown size:', sum(1 for _, r in items if size_of(r) is None))
+              'unknown size:', sum(1 for _, r in items if size_of(r) is None),
+              'to fetch:', sum(1 for _, r in items if not unchanged(last.get(r['id']), r, a.retry_failed)))
         return 0
     parent = os.path.dirname(os.path.abspath(a.out))
     if not os.path.isdir(parent):
@@ -154,7 +162,7 @@ def main(argv=None):
     for i, (pid, r) in enumerate(items, 1):
         if a.limit is not None and attempts >= a.limit:
             break
-        if unchanged(last.get(r['id']), r):
+        if unchanged(last.get(r['id']), r, a.retry_failed):
             skipped += 1
             continue
         if counter[0] >= a.max_requests:
