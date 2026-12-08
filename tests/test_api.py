@@ -713,7 +713,7 @@ class McpRound3Tests(_Small):
         api = self.client.app.state.api
         old = api.rate_limit
         api.rate_limit = 3
-        api.calls[:] = []
+        api.mcp_limiter.clear()
         try:
             for _ in range(3):
                 self.assertNotIn('refused', self.tool('find_data', query='firme'))
@@ -724,7 +724,7 @@ class McpRound3Tests(_Small):
             self.assertIn('3 calls per minute', r['reason'])
         finally:
             api.rate_limit = old
-            api.calls[:] = []
+            api.mcp_limiter.clear()
 
 
 @unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
@@ -747,6 +747,159 @@ class SeriesMaterializedTests(_Small):
         r = self.client.get('/v1/series/' + SK + '/rows').json()
         self.assertEqual((r['total'], r['rows'][0][r['columns'].index('denumire')]), (1, 'Mat'))      # the file, not the members
         self.assertEqual(self.client.post('/v1/sql', json={'sql': 'select count(*) from s_' + SK}).json()['rows'], [[1]])
+
+
+def load_bundle_tool():
+    spec = importlib.util.spec_from_file_location('build_bundle', os.path.join(ROOT, 'tools', 'build-bundle.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+VIEW2 = 't_22222222_2222_2222_2222_222222222222_s0_t0'
+HJ = {'Accept': 'application/json, text/event-stream'}
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class DeployTests(unittest.TestCase):
+    """P12c1: the bundle, views on first use, rate limits, host names."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.parsed, self.cat = make_fixture(self.tmp.name)
+        self.mod = load_api()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def app(self, **kw):
+        return self.mod.create_app(self.parsed, self.cat, allowed_hosts=['testserver'], **kw)
+
+    def mcp(self, client, name='find_data', **args):
+        r = client.post('/mcp', headers=HJ, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})
+        return json.loads(r.json()['result']['content'][0]['text'])
+
+    def test_bundle_keeps_tier_a_and_series_members(self):
+        make_enrich(self.parsed)                          # tier A: TID, RID3, RID4; tier B: RID2 (no series)
+        en = duckdb.connect(os.path.join(self.parsed, 'enrich.duckdb'))
+        en.execute("update table_class set tier = 'B' where table_id like '44444444%'")      # a tier-B member of the series stays
+        en.close()
+        out = os.path.join(self.tmp.name, 'bundle')
+        info = load_bundle_tool().build(self.parsed, out)
+        self.assertEqual((info['tables'], info['series']), (3, 1))
+        cat = duckdb.connect(os.path.join(out, 'catalog.duckdb'), read_only=True)
+        self.assertEqual(sorted(r[0] for r in cat.execute('select table_id from tables').fetchall()),
+                         sorted([TID, '33333333-3333-3333-3333-333333333333/0/0', '44444444-4444-4444-4444-444444444444/0/0']))
+        self.assertEqual({r[0] for r in cat.execute('select distinct table_id from columns').fetchall()}, {r[0] for r in cat.execute('select table_id from tables').fetchall()})
+        self.assertEqual(cat.execute('select count(*) from resources').fetchone()[0], 3)
+        self.assertNotIn('datapusher', [r[0] for r in cat.execute('select table_name from duckdb_tables()').fetchall()])
+        cat.close()
+        en = duckdb.connect(os.path.join(out, 'enrich.duckdb'), read_only=True)
+        self.assertEqual([en.execute('select count(*) from %s' % t).fetchone()[0] for t in ('table_class', 'series', 'series_members', 'series_columns')], [3, 1, 2, 8])
+        en.close()
+        self.assertTrue(os.path.isfile(os.path.join(out, 'tables', RID, '0-0.parquet')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'tables', RID2)))
+        with open(os.path.join(out, 'bundle.json')) as fh:
+            self.assertEqual(json.load(fh)['tables'], 3)
+        with self.assertRaises(SystemExit):               # the output folder exists: no overwrite
+            load_bundle_tool().build(self.parsed, out)
+        client = TestClient(self.mod.create_app(out, self.cat, allowed_hosts=['testserver']))      # the API serves the bundle
+        self.assertEqual(client.get('/v1/tables/%s/rows' % TID).status_code, 200)
+        self.assertEqual(client.get('/v1/tables/%s/0/0/rows' % RID2).status_code, 404)
+
+    def test_view_made_on_first_use(self):
+        c = TestClient(self.app())
+        api = c.app.state.api
+        self.assertNotIn(VIEW2, api.made)
+        self.assertLessEqual(len(api.made), 1)            # startup makes at most the view of the first table (the lock check)
+        self.assertEqual(c.get('/v1/tables/%s/0/0/rows' % RID2).status_code, 200)
+        self.assertIn(VIEW2, api.made)
+        self.assertEqual(c.get('/v1/health').json()['views'], 2)
+
+    def test_sql_view_on_first_use(self):
+        c = TestClient(self.app())
+        api = c.app.state.api
+        self.assertNotIn(VIEW2, api.made)
+        r = c.post('/v1/sql', json={'sql': 'select count(*) from %s' % VIEW2})
+        self.assertEqual((r.status_code, r.json()['rows']), (200, [[2]]))
+        self.assertIn(VIEW2, api.made)
+
+    def test_sql_unknown_view_is_404(self):
+        c = TestClient(self.app())
+        api = c.app.state.api
+        self.assertEqual(c.get('/v1/tables/99999999-9999-9999-9999-999999999999/0/0/rows').status_code, 404)
+        r = c.post('/v1/sql', json={'sql': 'select * from t_99999999_9999_9999_9999_999999999999_s0_t0'})
+        self.assertEqual(r.status_code, 400)              # the same refusal as before: the view does not exist
+        self.assertIn('does not exist', r.json()['error'])
+        self.assertNotIn('t_99999999_9999_9999_9999_999999999999_s0_t0', api.made)
+
+    def test_rate_limit_per_client(self):
+        app = self.app(rate_limit=3)
+        a = TestClient(app, client=('10.0.0.1', 1))
+        b = TestClient(app, client=('10.0.0.2', 1))
+        a.__enter__()
+        try:
+            url = '/v1/tables/%s/rows' % TID
+            self.assertEqual([a.get(url).status_code for _ in range(4)], [200, 200, 200, 429])
+            r = a.get(url)
+            self.assertTrue(1 <= int(r.headers['Retry-After']) <= 60)
+            self.assertEqual(b.get(url).status_code, 200)                       # another client has its own window
+            self.assertEqual(a.post('/v1/sql', json={'sql': 'select 1'}).status_code, 429)
+            for _ in range(3):                                                  # MCP: the window of a client, by peer address
+                self.assertNotIn('refused', self.mcp(b, query='firme'))
+            r = self.mcp(b, query='firme')
+            self.assertEqual((r['refused'], r['code']), (True, 'rate_limit'))
+            self.assertNotIn('refused', self.mcp(TestClient(app, client=('10.0.0.3', 1)), query='firme'))
+        finally:
+            a.__exit__(None, None, None)
+
+    def test_rate_limit_global(self):
+        app = self.app(rate_limit=3, global_rate_limit=4)
+        a = TestClient(app, client=('10.0.0.1', 1))
+        b = TestClient(app, client=('10.0.0.2', 1))
+        a.__enter__()
+        try:
+            for _ in range(3):
+                self.assertNotIn('refused', self.mcp(a, query='firme'))
+            self.assertNotIn('refused', self.mcp(b, query='firme'))             # the fourth call of all
+            r = self.mcp(b, query='firme', lang='en')
+            self.assertEqual((r['refused'], r['code']), (True, 'rate_limit'))
+            self.assertIn('4 calls per minute for all clients', r['reason'])
+        finally:
+            a.__exit__(None, None, None)
+
+    def test_sql_one_at_a_time(self):
+        c = TestClient(self.app())
+        api = c.app.state.api
+        api.sql_wait = 0.2
+        self.assertTrue(api.sql_gate.acquire(timeout=1))                         # a statement is running
+        try:
+            r = c.post('/v1/sql', json={'sql': 'select 1'})
+            self.assertEqual(r.status_code, 429)
+            self.assertIn('Retry-After', r.headers)
+        finally:
+            api.sql_gate.release()
+        self.assertEqual(c.post('/v1/sql', json={'sql': 'select 1'}).status_code, 200)
+
+    def test_allowed_host_option(self):
+        app = self.mod.create_app(self.parsed, self.cat, allowed_hosts=['data.example.org'])
+        init = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}
+        with TestClient(app, base_url='http://data.example.org') as c:
+            self.assertEqual(c.post('/mcp', headers=dict(HJ, Origin='https://data.example.org'), json=init).status_code, 200)
+            self.assertEqual(c.post('/mcp', headers=dict(HJ, Origin='https://evil.example.com'), json=init).status_code, 403)
+            self.assertEqual(c.post('/mcp', headers=dict(HJ, Host='other.example.org'), json=init).status_code, 421)
+        calls = []
+        import uvicorn
+        keep = uvicorn.run
+        uvicorn.run = lambda app, **kw: calls.append(kw)
+        try:
+            self.mod.main(['--parsed', self.parsed, '--catalog', self.cat, '--allowed-host', 'a.example.org', '--allowed-host', 'b.example.org',
+                           '--proxy-headers', '--host', '0.0.0.0', '--port', '8099', '--memory-limit', '512MB'])
+            self.mod.main(['--parsed', self.parsed, '--catalog', self.cat])
+        finally:
+            uvicorn.run = keep
+        self.assertEqual((calls[0]['host'], calls[0]['port'], calls[0]['proxy_headers'], calls[0]['forwarded_allow_ips']), ('0.0.0.0', 8099, True, '127.0.0.1'))
+        self.assertEqual((calls[1]['host'], 'proxy_headers' in calls[1]), ('127.0.0.1', False))
 
 
 if __name__ == '__main__':

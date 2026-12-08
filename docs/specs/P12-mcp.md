@@ -92,5 +92,5 @@ About 40 real questions with checked answers (for example "rural schools in Cluj
 | P10c3 | Parser v3: `_total` column, vertical merged cells filled down, code row as header, stray values of wide sparse tables to notes. | no |
 | P12a | `enrich-catalog.py`: kinds, tiers, translations, series with periods; API and explorer show them; labels. | no |
 | P12b | MCP tools v2 and the question set. | no |
-| P12c | First public deploy: tier A of waves 1-2, views made on first use, rate limit, host allow-list, weekly refresh. | yes (deploy, name) |
+| P12c | First public deploy: tier A of waves 1-2 and the series members (bundle), views made on first use, rate limit, host allow-list, weekly refresh. | yes (deploy, name). Code ready (P12c1): `tools/build-bundle.py`, `deploy/hetzner/` |
 | Later | P10b3 (ANPM XML), P10e (keys: CUI, SIRUTA, county), P10x (large files). | P10b3: yes (owner chose "later") |

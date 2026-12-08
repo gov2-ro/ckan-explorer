@@ -1,5 +1,56 @@
 # Activity
 
+## 2026-12-08 — Opus review of P12c1; question run 4 on wave 2 (Opus)
+
+**Done**
+- **P12c1 accepted.** 54 of 54 tests pass (run again by Opus). Live check on the bundle with `--proxy-headers --rate-limit 3`: the 4th MCP call from one `X-Forwarded-For` address is refused and another address still gets an answer, so the client key reaches the MCP tools under uvicorn. Host `data.example.test` (allowed) gives 200, `evil.test` gives 421. A view is made on first use; `read_parquet('/etc/passwd')` is still refused. Startup on the bundle: 1.28 s.
+- **One change in review:** the line `OOMScoreAdjust=-300` is removed from the systemd unit.
+- **Question run 4** (six blind Sonnet agents, 60 questions, wave 2, code 8fb8169): 56 of 60 by the grader (after the key changes below), 57 of 60 by hand. Tool calls: mean 4.03, median 3, maximum 11 (run 3: 4.58, 4, 22). Files: `eval/runs/2026-12-08-w2-run4-sonnet/`.
+- **Keys changed** in `eval/questions.json`: q36 (wave 2 holds March 2019: 19,758; it was a refusal), q39 (the month is named: September 2025, 253,047), q15 (the text says announcements only). Must-refuse questions: 16 → 14.
+- **Briefs:** P12b4 (MCP round 4) and P10e1 (key columns); spec `docs/specs/P10e-key-columns.md`.
+
+**Hard**
+- **Search regression of wave 2.** q06 and q22 were refused although the tables exist. Many files with one title ("Climă INSPIRE", "Programul anual al achizițiilor publice") fill the first cards. The question words are cell values ("Total excluding LULUCF", "Licitație deschisă") or column names, and `find_data` gives each word the same weight. P12b4 fix 1.
+- **q06 is not in the public bundle:** its table is tier B, kind `layout`, and in no series. The public MCP cannot answer it.
+- **Wrong turn (Opus):** run 4 used the default `--rate-limit 120` for all six agents; run 3 used 900. About 10 calls were rate-limit refusals; they are in the call counts.
+- **Download retry** (owner yes): the first round tried each file 4 times with a 300 s limit; one trickling file took about 20 minutes. Stopped after 3 files (all failed again); round 2 runs with a 45 s limit.
+
+**Decided**
+- **No `OOMScoreAdjust` in the unit.** The scrapers are the main job of the VPS; the API does not claim a priority over them on a shared machine. `MemoryMax=1500M` already bounds it. Cost of keeping it: under memory pressure, a scraper run of another project dies first.
+- **Bundle = tier A plus all series members** (Opus, before P12c1): 31,643 tables, 838 MB. Without the 6,675 tier-B members, 890 of 2,463 series lose files.
+- **The question keys follow the data.** A key that was right for wave 1 (q36) changes when a wave adds the file. Each change has a note in the question.
+
+## 2026-12-08 — P12c1: deploy readiness of the API and MCP (Sonnet)
+
+**Done**
+- **Bundle.** `tools/build-bundle.py --parsed DIR --out DIR` copies the tier-A tables and every series member of any tier, `series/`, a filtered `catalog.duckdb` (tables, resources, columns) and `enrich.duckdb` (4 tables), and writes `bundle.json`. It stops when the output folder exists. On w2: 31,643 tables (24,968 tier A + 6,675 tier-B members), 2,463 series, 838 MB total (691.5 MB tables, 103.2 MB `series/`, 11 MB catalog, 6.8 MB enrich), built in 90 s from the USB disk. Output: `/Volumes/geana/NAS-devbox/gov2/data.gov.ro-bundle-a/`.
+- **Views on first use** (`Api.ensure_views`, called in `run()` and in `has_total`). Startup makes only the view of the first table, to prove that the sandbox lock still reads.
+- **Rate limits.** `Limiter`: a sliding window of 60 s for each client key, and a global window. MCP: 60 per client, 300 global (`--rate-limit`, `--global-rate-limit`). REST: 60 per client on `/v1/sql`, table rows and series rows; 429 with `Retry-After`. One `/sql` or `run_sql` statement at a time; a second waits 5 s, then 429 (`busy` refusal in MCP). The client key is the peer address (an ASGI middleware puts it in a context variable); the app reads no `X-Forwarded-For`.
+- **Options** `--host`, `--allowed-host` (repeatable: Host and `https://NAME` Origin), `--proxy-headers` (`proxy_headers=True, forwarded_allow_ips='127.0.0.1'`), `--memory-limit`.
+- **Install files:** `requirements-api.txt` (32 pins, `pip freeze` of the test venv), `deploy/hetzner/datagovro-api.service`, `deploy.sh` (`--dry-run` run once, with a fake host), `README.md`.
+- **Tests:** 8 new in `tests/test_api.py` (class `DeployTests`); 54 of 54 pass with `python -m unittest tests.test_api` (pytest is not in the venv).
+
+| Measure | Before | After |
+|---|---|---|
+| Startup, w2 (55,446 tables) | 97.9 s (the brief measured 46 s; the disk was busy) | 1.49 s |
+| Startup, bundle (31,643 tables) | 25.0 s | 1.55 s |
+| Peak RSS, w2 (after start and one query) | 484 MB | 403 MB |
+| Peak RSS, bundle | 487 MB | 352 MB |
+
+- **The 60 questions over the bundle** (ground-truth SQL through `/v1/sql`, `read_parquet('tables/...')` rewritten to the view name): 46 questions have SQL; 45 run, 1 fails because the table is not in the bundle: **q06** (`ca09f38a-.../0/0`, tier B, kind layout, no series). The other 14 have no SQL (refusal questions).
+
+**Hard**
+- The first measure of the old code gave 97.9 s, not 46 s: the USB disk was busy with other agents. Compare the ratio, not the seconds.
+- `/sql` cannot list the views through `information_schema` any more. The `/docs` text says so and points to `/v1/tables`.
+- The old MCP window counted all clients together at 120 per minute; the default is now 60 for each client. The old test cleared `api.calls`; it now clears `api.mcp_limiter`.
+
+**Decided**
+- **A view name without a table gives 400 on `/sql`** ("does not exist", as before) and 404 on the row endpoints. The test is named `test_sql_unknown_view_is_404` as in the brief; it checks both codes. Cost of a 404 on `/sql`: a changed contract with no gain.
+- **The REST limit has no global window.** The brief names a global window for the MCP only. Cost: a flood from many addresses reaches `/sql`; the one-statement gate and the 10 s limit bound the work.
+- **`--memory-limit 700MB` in the unit** (not the 1 GB default): `MemoryMax=1500M` must hold the Python process (about 350-400 MB) and the DuckDB limit. Not measured on Linux; the README asks for a measure after the first deploy.
+- **`deploy.sh` ships the full `datasets.jsonl`** (100 MB, hard-linked when unchanged). A slim file is in the backlog.
+- **`requirements-api.txt` is the full freeze** of the test venv (Python 3.15), with every dependency of `mcp`. The VPS Python may be older: test the install first (backlog).
+
 ## 2026-12-08 — Wave 2: download, parse, enrich, quality report (Opus)
 
 **Done**

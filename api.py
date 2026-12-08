@@ -2,15 +2,17 @@
 
 Usage (needs fastapi, duckdb, mcp, uvicorn; the first round binds to 127.0.0.1 only):
   python3 api.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl [--port 8010] [--debug]
+    [--host 127.0.0.1] [--allowed-host NAME ...] [--proxy-headers] [--rate-limit 60] [--global-rate-limit 300] [--memory-limit 1GB]
 
 --parsed holds catalog.duckdb and tables/ (parse-tables.py output). Parquet paths in the catalog are relative to it.
 The API writes nothing and sends no network requests. Docs: /docs. MCP: POST /mcp (streamable HTTP, stateless).
 
-SQL safety: POST /sql and the row endpoints run on a separate DuckDB connection. It holds one view per table.
-After the views exist, the script sets allowed_directories=[tables/], enable_external_access=false, then
+SQL safety: POST /sql and the row endpoints run on a separate DuckDB connection. It holds one view per table,
+made on first use: a statement that names a view t_* makes it first (P12c1). The connection never lists the views that do not exist yet.
+Right after startup, the script sets allowed_directories=[tables/], enable_external_access=false, then
 lock_configuration=true. The views still read, because allowed_directories lets DuckDB read the tables/ folder.
 """
-import argparse, csv, difflib, io, json, logging, math, os, re, sys, threading, time, unicodedata
+import argparse, collections, contextvars, csv, difflib, io, json, logging, math, os, re, sys, threading, time, unicodedata
 
 import duckdb
 import anyio
@@ -29,7 +31,10 @@ MAX_LIST = 500
 MCP_WIRE_BYTES = 72 * 1024        # same bound as tempo-ins-dump public_mcp
 MCP_ANSWER_BYTES = 20 * 1024      # one tool answer, as JSON (P12b)
 CELL_CHARS = 200                  # a longer text cell is cut in an MCP answer
-MCP_CALLS_PER_MINUTE = 120
+MCP_CALLS_PER_MINUTE = 60         # per client (P12c1)
+MCP_GLOBAL_CALLS_PER_MINUTE = 300 # all clients together
+SQL_WAIT_SECONDS = 5.0            # a second /sql statement waits this long for the first one, then gets 429
+RATE_KEYS = 5000                  # clients in the rate table; the least recently seen is dropped
 STOP_WORDS = frozenset('din the and for was were are what how many much with from care fost sunt este era erau avut pentru sau prin intre peste pana catre mai cel cea cei cele lui ale unui unei cati cate cat ceea ori daca which have has had did does each between cum primele fiecare dupa'.split())     # words that carry no topic (P12b3)
 ORG_SMALL = frozenset('de din pentru si in la a al ale cu pe of the and for sau prin sub lui catre'.split())      # words of an organization name that give no initial
 MATCH_GOOD = 0.6                  # `match` is good when this share of the content words of the query is in the title, the context or the organization (P12b3)
@@ -90,6 +95,7 @@ Sort with `_sort=column` or `_sort=-column`. Page with `_limit` (1000 or less) a
 
 **4. Query with SQL.** Open **POST /v1/sql** below, click *Try it out*, and pick an example.
 The query is one read-only `SELECT` over the table views and the series views. Limits: 1,000 rows and 10 seconds.
+A view is made when a statement first names it, so `information_schema` does not list all views: find the view names with {link('/v1/tables')}.
 
 **5. Series, kinds and tiers.** Many files are the same table for another month or year.
 A *series* joins them, one file for each period; a renamed or added column is tolerated.
@@ -136,8 +142,8 @@ EX_SQL = ex(
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
-        self.status, self.message = status, message
+    def __init__(self, status, message, retry_after=None):
+        self.status, self.message, self.retry_after = status, message, retry_after
 
 
 def view_name(table_id):
@@ -197,10 +203,63 @@ def dicts(cur):
     return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
+class Limiter:
+    """A sliding window of calls for each client key, and an optional window for all clients. Limits are functions: they can change at run time."""
+    def __init__(self, client_limit, global_limit=None, seconds=60.0, max_keys=RATE_KEYS, clock=time.monotonic):
+        self.client_limit, self.global_limit, self.seconds, self.max_keys, self.clock = client_limit, global_limit, seconds, max_keys, clock
+        self.clients, self.total = collections.OrderedDict(), []
+        self.lock = threading.Lock()
+
+    def clear(self):
+        with self.lock:
+            self.clients.clear()
+            self.total.clear()
+
+    def check(self, key):
+        """Counts one call. Returns None when it is allowed, else (scope, limit, seconds to wait); scope is 'client' or 'global'."""
+        now = self.clock()
+        with self.lock:
+            w = self.clients.get(key)
+            if w is None:
+                w = self.clients[key] = []
+                while len(self.clients) > self.max_keys:
+                    self.clients.popitem(last=False)
+            else:
+                self.clients.move_to_end(key)
+            w[:] = [c for c in w if now - c < self.seconds]
+            self.total[:] = [c for c in self.total if now - c < self.seconds]
+            gl = self.global_limit() if self.global_limit else None
+            if len(w) >= self.client_limit():
+                return 'client', self.client_limit(), max(1, math.ceil(self.seconds - (now - w[0])))
+            if gl is not None and len(self.total) >= gl:
+                return 'global', gl, max(1, math.ceil(self.seconds - (now - self.total[0])))
+            w.append(now)
+            self.total.append(now)
+        return None
+
+
+CLIENT = contextvars.ContextVar('client', default='-')      # the peer address of the request (uvicorn sets it from the proxy headers)
+
+
+class ClientKey:
+    """ASGI middleware: puts the peer address in CLIENT. It does not read X-Forwarded-For; uvicorn does that with --proxy-headers."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] == 'http':
+            CLIENT.set((scope.get('client') or ('-', 0))[0])
+        await self.app(scope, receive, send)
+
+
 class Api:
-    def __init__(self, parsed, catalog, debug=False, rate_limit=MCP_CALLS_PER_MINUTE):
+    def __init__(self, parsed, catalog, debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB'):
         t0 = time.time()
-        self.rate_limit = rate_limit
+        self.rate_limit, self.global_rate_limit, self.memory_limit = rate_limit, global_rate_limit, memory_limit
+        self.mcp_limiter = Limiter(lambda: self.rate_limit, lambda: self.global_rate_limit)
+        self.rest_limiter = Limiter(lambda: self.rate_limit)
+        self.sql_gate = threading.Semaphore(1)       # one /sql statement at a time
+        self.sql_wait = SQL_WAIT_SECONDS
         self.parsed = os.path.abspath(parsed)
         self.tables_dir = os.path.join(self.parsed, 'tables')
         self.main = duckdb.connect(':memory:')
@@ -211,17 +270,17 @@ class Api:
         self.col_format = bool(self.main.execute("select 1 from duckdb_columns() where database_name='cat' and table_name='columns' and column_name='format'").fetchall())
         self._hay()
         self.sql = duckdb.connect(':memory:')
-        self.n_views = self._make_views()
+        self.n_views = self.main.execute('select count(*) from cat.tables').fetchone()[0]      # views that can exist; each is made on first use
+        self.made = set()                  # names of the table views that exist
+        self.table_lock = threading.Lock()
         self._lock_sql()
-        self.calls = []
-        self.call_lock = threading.Lock()
         self.parallel = threading.Semaphore(MCP_PARALLEL)
         self.view_lock = threading.Lock()
         self.total_cache = {}          # view name -> True when the view has the column `_total` (parser v3)
         self.dup_groups = {}           # series id -> period_groups(), once computed
         self.series_cols = {}          # series id -> [(name, type)] of its SQL view, once the view exists
         self.startup = time.time() - t0
-        log.info('ready in %.2f s: %d views', self.startup, self.n_views)
+        log.info('ready in %.2f s: %d tables (views are made on first use)', self.startup, self.n_views)
 
     # ---------------------------------------------------------------- startup
     def _load_datasets(self, path):
@@ -261,33 +320,54 @@ class Api:
                     'create table en.series_columns(series_id varchar, canonical varchar, table_id varchar, source_name varchar, score double)'):
             self.main.execute(ddl)
 
-    def _make_views(self):
-        n = 0
-        for tid, path in self.main.execute('select table_id, parquet_path from cat.tables').fetchall():
-            full = os.path.realpath(os.path.join(self.parsed, path))
+    def ensure_views(self, sql):
+        """Makes the table views that the statement names (P12c1). A name without a table is left alone: the statement then fails as before."""
+        for v in set(VIEW_RE.findall(sql)):
+            if v not in self.made:
+                self.ensure_view(v)
+
+    def ensure_view(self, v):
+        with self.table_lock:
+            if v in self.made:
+                return True
+            m = re.fullmatch(r't_(.+)_s(\d+)_t(\d+)', v)
+            if not m:
+                return False
+            tid = '%s/%s/%s' % (m.group(1).replace('_', '-'), m.group(2), m.group(3))
+            row = self.main.cursor().execute('select parquet_path from cat.tables where table_id=?', [tid]).fetchall()
+            if not row or view_name(tid) != v:
+                return False
+            full = os.path.realpath(os.path.join(self.parsed, row[0][0]))
             if not full.startswith(os.path.realpath(self.tables_dir) + os.sep) or not os.path.isfile(full):
                 log.warning('skip table %s: parquet missing or outside tables/', tid)
-                continue
-            self.sql.execute('create view %s as select * from read_parquet(\'%s\')' % (view_name(tid), full.replace("'", "''")))
-            n += 1
-        return n
+                return False
+            cur = self.sql.cursor()
+            try:
+                cur.execute('create or replace view %s as select * from read_parquet(\'%s\')' % (v, full.replace("'", "''")))
+            finally:
+                cur.close()
+            self.made.add(v)
+            return True
 
     def _lock_sql(self):
         c = self.sql
-        c.execute("set memory_limit='1GB'")
+        c.execute("set memory_limit='%s'" % self.memory_limit.replace("'", ""))
         c.execute('set threads=2')
         allowed = [os.path.realpath(self.tables_dir), os.path.join(os.path.realpath(self.parsed), 'series')]     # series/: the materialized series (P12a2)
         c.execute("set allowed_directories=[%s]" % ', '.join("'%s'" % a.replace("'", "''") for a in allowed))
         c.execute('set enable_external_access=false')
         c.execute('set lock_configuration=true')
-        # Prove that the views still read after the lock; one view is enough.
-        first = c.execute("select table_name from information_schema.tables limit 1").fetchall()
+        # Prove that a view still reads after the lock: make the view of the first table (the others are made on first use).
+        first = self.main.execute('select table_id from cat.tables limit 1').fetchall()
         if first:
-            c.execute('select count(*) from %s' % first[0][0]).fetchall()
+            v = view_name(first[0][0])
+            if self.ensure_view(v):
+                c.execute('select count(*) from %s' % v).fetchall()
 
     # ---------------------------------------------------------------- helpers
     def run(self, sql, params=(), limit=None):
         """Runs a statement on the sandbox connection with a time limit; returns (names, rows, truncated)."""
+        self.ensure_views(sql)
         cur = self.sql.cursor()
         timer = threading.Timer(SQL_SECONDS, cur.interrupt)
         timer.start()
@@ -510,6 +590,7 @@ class Api:
     def has_total(self, view):
         """True when the view has the boolean column `_total` (parser v3 marks totals rows there; the catalog does not list it)."""
         if view not in self.total_cache:
+            self.ensure_views(view)
             self.total_cache[view] = bool(self.run("select 1 from information_schema.columns where table_name = ? and column_name = '_total'", [view])[1])
         return self.total_cache[view]
 
@@ -735,6 +816,15 @@ class Api:
         return out
 
     def run_sql(self, sql):
+        """One statement at a time: a second call waits up to sql_wait seconds, then gets 429."""
+        if not self.sql_gate.acquire(timeout=self.sql_wait):
+            raise ApiError(429, 'another SQL statement is running; wait a few seconds and send it again', retry_after=int(self.sql_wait) or 1)
+        try:
+            return self._run_sql(sql)
+        finally:
+            self.sql_gate.release()
+
+    def _run_sql(self, sql):
         sql = (sql or '').strip().rstrip(';')
         try:
             stmts = self.sql.extract_statements(sql)
@@ -1483,6 +1573,8 @@ class Api:
         try:
             out = self.run_sql(sql)
         except ApiError as e:
+            if e.status == 429:
+                raise
             raise Refusal('sql_error', e.message, ('only one SELECT over the views t_* and s_*; call describe for the view names (sql_view)', 'un singur SELECT peste vederile t_* și s_*; apelează describe pentru numele vederilor (sql_view)'))
         out['rows'] = [[self.clip(v) for v in r] for r in out['rows']]
         cites = []
@@ -1575,17 +1667,15 @@ def build_mcp(api, allowed_hosts):
     hosts = ['127.0.0.1:*', 'localhost:*', '[::1]:*'] + list(allowed_hosts)
     fm = FastMCP('data-gov-ro-tables', stateless_http=True, json_response=True, instructions=MCP_INSTRUCTIONS,
                  transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts,
-                                                              allowed_origins=['http://127.0.0.1:*', 'http://localhost:*']))
+                                                              allowed_origins=['http://127.0.0.1:*', 'http://localhost:*'] + ['https://%s' % h for h in allowed_hosts]))
 
     async def call(lang, fn, *a, **k):
-        now = time.time()
-        with api.call_lock:
-            api.calls[:] = [c for c in api.calls if now - c < 60]
-            if len(api.calls) >= api.rate_limit:
-                wait = max(1, math.ceil(60 - (now - api.calls[0])))
-                return {'refused': True, 'code': 'rate_limit', 'reason': 'rate limit: %d calls per minute' % api.rate_limit, 'retry_after_seconds': wait,
-                        'hint': tr(lang, 'wait %d seconds and call again; this is not an empty result' % wait, 'așteaptă %d secunde și apelează din nou; nu este un rezultat gol' % wait)}
-            api.calls.append(now)
+        hit = api.mcp_limiter.check(CLIENT.get())
+        if hit:
+            scope, limit, wait = hit
+            return {'refused': True, 'code': 'rate_limit', 'reason': 'rate limit: %d calls per minute%s' % (limit, ' for all clients' if scope == 'global' else ''),
+                    'retry_after_seconds': wait,
+                    'hint': tr(lang, 'wait %d seconds and call again; this is not an empty result' % wait, 'așteaptă %d secunde și apelează din nou; nu este un rezultat gol' % wait)}
 
         def work():
             with api.parallel:
@@ -1596,6 +1686,9 @@ def build_mcp(api, allowed_hosts):
             reason, hint = e.text(lang)
             return {'refused': True, 'code': e.code, 'reason': reason, 'hint': hint}
         except ApiError as e:
+            if e.status == 429:
+                return {'refused': True, 'code': 'busy', 'reason': e.message, 'retry_after_seconds': e.retry_after,
+                        'hint': tr(lang, 'wait %d seconds and call again; this is not an empty result' % e.retry_after, 'așteaptă %d secunde și apelează din nou; nu este un rezultat gol' % e.retry_after)}
             return {'refused': True, 'code': 'error', 'reason': e.message, 'hint': tr(lang, 'check the arguments; call describe for the column names', 'verifică argumentele; apelează describe pentru numele coloanelor')}
 
     @fm.tool()
@@ -1664,9 +1757,9 @@ class SqlBody(BaseModel):
     sql: str
 
 
-def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CALLS_PER_MINUTE):
+def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB'):
     import contextlib
-    api = Api(parsed, catalog, debug, rate_limit)
+    api = Api(parsed, catalog, debug, rate_limit, global_rate_limit, memory_limit)
     fm = build_mcp(api, allowed_hosts)
     sub = fm.streamable_http_app()          # creates fm.session_manager
 
@@ -1680,7 +1773,13 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CA
 
     @app.exception_handler(ApiError)
     async def on_error(request, e):
-        return JSONResponse({'error': e.message}, status_code=e.status)
+        return JSONResponse({'error': e.message}, status_code=e.status, headers={'Retry-After': str(e.retry_after)} if e.retry_after else None)
+
+    def limited(request):
+        """429 when this client sends too many /sql or row requests. The key is the peer address (uvicorn --proxy-headers sets it)."""
+        hit = api.rest_limiter.check(request.client.host if request.client else '-')
+        if hit:
+            raise ApiError(429, 'rate limit: %d requests per minute for each client' % hit[1], retry_after=hit[2])
 
     def tid(rid, sheet, table):
         return '%s/%d/%d' % (rid, sheet, table)
@@ -1769,6 +1868,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CA
         `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`. `_columns=a,b,c` returns only these columns (a table can have thousands). Example:
         `/v1/tables/34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0/rows?judet=Cluj&valoare_estimata_procedura__gt=1000000&_sort=-valoare_estimata_procedura`.
         The column names are in the table description."""
+        limited(request)
         sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
         out = api.rows(tid(rid, sheet, table), pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None, totals)
@@ -1826,6 +1926,7 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CA
         """The same filters as the rows of one table: `column=value`, `column__gt=v`, `column__lt=v`, `column__contains=text`.
         The column `period` takes a range: `period__gt=2024-02&period__lt=2024-07` (both bounds are exclusive; periods are text like
         `2024-03`, `2024-Q2`, `2024-S1` or `2024`). Example: `/v1/series/<id>/rows?period__gt=2024-02&_sort=period`."""
+        limited(request)
         sort = sort or None
         pairs = [(k, v) for k, v in request.query_params.multi_items() if not k.startswith('_')]
         out = api.series_rows(sid, pairs, sort, limit, offset, [c for c in columns.split(',') if c] if columns else None, totals)
@@ -1844,14 +1945,18 @@ def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CA
         return api.columns(q or None, limit, offset)
 
     @app.post('/v1/sql', tags=['3. Data'], summary='Read-only SQL over the table views')
-    def sql(body: SqlBody = Body(openapi_examples=EX_SQL)):
+    def sql(request: Request, body: SqlBody = Body(openapi_examples=EX_SQL)):
         """One `SELECT` (or `WITH`) statement over the table views. A view name is `t_<resource id>_s<sheet>_t<table>`,
         with `_` for `-`; the table description gives it. Limits: 1,000 rows and 10 seconds.
-        The SQL cannot read files, attach databases or change settings."""
+        The SQL cannot read files, attach databases or change settings.
+        A table view is made on the first statement that names it, so `information_schema` does not list all views:
+        use `/v1/tables` to find the view names. One statement runs at a time (a second one waits up to 5 s, then gets 429)."""
+        limited(request)
         return api.run_sql(body.sql)
 
     for r in sub.routes:                    # the /mcp route; its lifespan is run above
         app.router.routes.append(r)
+    app.add_middleware(ClientKey)
     if os.path.isdir(EXPLORER_DIR):         # last, so that it does not hide a route
         app.add_middleware(ExplorerHeaders)
         app.mount('/', StaticFiles(directory=EXPLORER_DIR, html=True), name='explorer')
@@ -1862,14 +1967,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--parsed', required=True)
     ap.add_argument('--catalog', required=True)
+    ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8010)
     ap.add_argument('--debug', action='store_true')
-    ap.add_argument('--rate-limit', type=int, default=MCP_CALLS_PER_MINUTE, help='MCP calls per minute; one counter for all clients (default %(default)s)')
+    ap.add_argument('--allowed-host', action='append', default=[], metavar='NAME', help='a public host name: the MCP accepts it as Host and https://NAME as Origin (repeatable)')
+    ap.add_argument('--proxy-headers', action='store_true', help='take the client address from X-Forwarded-For when the peer is 127.0.0.1 (use behind cloudflared)')
+    ap.add_argument('--rate-limit', type=int, default=MCP_CALLS_PER_MINUTE, help='MCP calls, and /sql and row requests, per minute for each client (default %(default)s)')
+    ap.add_argument('--global-rate-limit', type=int, default=MCP_GLOBAL_CALLS_PER_MINUTE, help='MCP calls per minute for all clients (default %(default)s)')
+    ap.add_argument('--memory-limit', default='1GB', help='DuckDB memory limit of the SQL connection (default %(default)s)')
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO, format='%(asctime)s %(message)s')
     import uvicorn
-    uvicorn.run(create_app(a.parsed, a.catalog, debug=a.debug, rate_limit=a.rate_limit), host='127.0.0.1', port=a.port,
-                log_level='debug' if a.debug else 'info')
+    app = create_app(a.parsed, a.catalog, allowed_hosts=a.allowed_host, debug=a.debug, rate_limit=a.rate_limit, global_rate_limit=a.global_rate_limit, memory_limit=a.memory_limit)
+    kw = {'proxy_headers': True, 'forwarded_allow_ips': '127.0.0.1'} if a.proxy_headers else {}
+    uvicorn.run(app, host=a.host, port=a.port, log_level='debug' if a.debug else 'info', **kw)
 
 
 if __name__ == '__main__':
