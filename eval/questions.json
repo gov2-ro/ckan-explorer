@@ -305,7 +305,7 @@
  {
   "id": "q15",
   "lang": "ro",
-  "question": "Câte proceduri de achiziție publică din aprilie-iunie 2024 sunt pentru fiecare tip de contract?",
+  "question": "Câte anunțuri de inițiere a procedurilor de achiziție publică din aprilie-iunie 2024 sunt pentru fiecare tip de contract? (fără invitațiile la sistemul dinamic de achiziții)",
   "category": "group_by",
   "organization": "Autoritatea pentru Digitalizarea României",
   "expected": {
@@ -336,7 +336,7 @@
   "source": "34251237-79c6-4af0-bfdf-a8bf30eae62a/0/0",
   "checked_in_file": true,
   "expect_refusal": false,
-  "note": "The key counts the announcements file only (8,990 rows). The series 'Achizitii publice' also holds, for the same quarter, a file of invitations to a dynamic purchasing system (266 rows, other rows): a count over the series gives 9,256.",
+  "note": "The key counts the announcements file only (8,990 rows). The series 'Achizitii publice' also holds, for the same quarter, a file of invitations to a dynamic purchasing system (266 rows, other rows): a count over the series gives 9,256. Changed 2026-12-08 (run 4): the question now says announcements only, without the invitations to a dynamic purchasing system.",
   "set": "v1"
  },
  {
@@ -1070,16 +1070,21 @@
   "id": "q36",
   "lang": "en",
   "question": "What was the number of registered unemployed in Dolj county in March 2019?",
-  "category": "must_refuse",
+  "category": "one_value",
   "organization": null,
   "expected": {
-   "type": "refusal"
+   "type": "value",
+   "value": 19758,
+   "unit": "persons",
+   "tolerance": {
+    "abs": 0
+   }
   },
-  "ground_truth_sql": null,
-  "source": "3c0b9582ab",
-  "checked_in_file": false,
-  "expect_refusal": true,
-  "note": "The ANOFM series starts in 2024-11.",
+  "ground_truth_sql": "select numar_total_someri from read_parquet('tables/8bc45902-1d99-4318-bbda-77a470ab63b8/0-0.parquet') where judet='DOLJ'",
+  "source": "8bc45902-1d99-4318-bbda-77a470ab63b8/0/0",
+  "checked_in_file": true,
+  "expect_refusal": false,
+  "note": "Changed 2026-12-08 (run 4): wave 2 holds the ANOFM files of March 2019; the key was a refusal while only wave 1 (series from 2024-11) was parsed. Four tables of that file give 19,758.",
   "set": "v1"
  },
  {
@@ -1117,17 +1122,22 @@
  {
   "id": "q39",
   "lang": "en",
-  "question": "How many beneficiaries of the minimum inclusion income (VMI) were paid in total, nationwide, in the ANPIS report?",
-  "category": "must_refuse",
+  "question": "How many beneficiaries of the minimum inclusion income (VMI) were paid in total, nationwide, in September 2025, in the ANPIS report?",
+  "category": "one_value",
   "organization": null,
   "expected": {
-   "type": "refusal"
+   "type": "value",
+   "value": 253047,
+   "unit": "persons",
+   "tolerance": {
+    "abs": 0
+   }
   },
-  "ground_truth_sql": null,
-  "source": "e6bbae8a-8749-473d-82f3-db9cf4436192/0/0",
+  "ground_truth_sql": "select sum(beneficiari_platiti) from read_parquet('tables/124413b3-5a23-4329-bcbb-aeb58462a779/0-0.parquet') where not _total",
+  "source": "124413b3-5a23-4329-bcbb-aeb58462a779/0/0",
   "checked_in_file": false,
-  "expect_refusal": true,
-  "note": "Tier B table; the column beneficiari_platiti is text with ambiguous numbers (\"4.877\"); a sum is not safe.",
+  "expect_refusal": false,
+  "note": "Changed 2026-12-08 (run 4): the question names the month. Since v5 the monthly files of 2025 are tier A with numbers; the file has 42 county rows and no total row, so the answer is their sum. Runs 3 and 4 gave 253,047 for the latest month.",
   "set": "v1"
  },
  {
