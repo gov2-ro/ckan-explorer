@@ -1,0 +1,19 @@
+cheie	defect	tabele	procent	in_nivel_a	stare	ce_face_parserul
+title_rows	Rânduri de titlu deasupra antetului	10615	64.2	6333	reparat	elimină rândurile de titlu
+lost_header_cells	Celule goale în antet	6197	37.5	1592	parțial	numește coloana col_N; scorul scade
+merged_or_multi_row_header	Antet pe mai multe rânduri sau comasat	4033	24.4	1052	reparat	unește rândurile de antet
+wide_sparse	Coloane goale sau aproape goale	3787	22.9	1211	parțial	mută coloanele goale în note
+totals_rows	Rând de total printre date	2917	17.6	1659	marcat	păstrează rândul și îl marchează ca total
+notes_below	Note sub date	2876	17.4	1750	reparat	mută notele în metadate
+category_written_once	Categorie scrisă o singură dată	2471	14.9	1217	reparat	completează categoria în jos
+dash_or_na_for_empty	Liniuță, n/a sau IE în loc de gol	2109	12.8	1158	reparat	transformă liniuța în celulă goală
+code_rows	Rând de coduri sub antet	992	6.0	395	reparat	elimină rândul de coduri
+transposed_or_years_as_columns	Tabel transpus sau ani pe coloane	773	4.7	0	rămâne	tabelul rămâne în afara nivelului A
+numbers_stored_as_text	Numere scrise ca text	608	3.7	187	reparat	convertește în număr
+romanian_number_format	Numere în format românesc	381	2.3	184	reparat	convertește formatul românesc
+header_taken_from_data	Antet luat dintr-un rând de date	352	2.1	0	rămâne	tabelul trece la nivelul B
+amounts_as_text_left	Sume rămase text	179	1.1	0	rămâne	tabelul trece la nivelul B
+ambiguous_numbers	Numere ambigue	131	0.8	0	rămâne	tabelul trece la nivelul B
+lost_letters_in_header	Litere pierdute în antet (codificare)	95	0.6	0	rămâne	tabelul trece la nivelul B
+english_number_format	Numere în format englezesc	49	0.3	3	reparat	convertește formatul englezesc
+csv_rows_lost_then_recovered	Rânduri CSV recuperate	5	0.0	5	reparat	recuperează rândurile

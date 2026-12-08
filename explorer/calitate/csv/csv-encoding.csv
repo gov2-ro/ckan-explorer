@@ -1,0 +1,5 @@
+codificare	fisiere
+doar ASCII	366
+nu este UTF-8 (de exemplu cp1250)	182
+UTF-8 cu BOM	86
+UTF-8 fără BOM	6

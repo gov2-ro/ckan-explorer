@@ -1,5 +1,38 @@
 # Activity
 
+## 2026-12-08 — P13 page: data quality of data.gov.ro (Opus)
+
+**Done**
+- The page is in `explorer/calitate/` (`index.html`, `page.css`, `page.js`, `runtime.js`, `tokens.css`, `csv/`). The API serves it at `/calitate/`; the explorer header links to it ("Calitate").
+- The same page is a claude.ai Data artifact: https://claude.ai/artifact/Qekz6ciMW6KGW1S69PhoAK. The owner shared it by link.
+- `tools/quality-page.py` turns the JSON of `tools/quality-report.py` into 14 tab-separated CSV files, one for each chart. With `--artifact FILE`, it writes the page as one HTML file for the artifact store.
+- Sections: funnel from catalog to files, tiers, reasons for not tier A, defects with what the parser does, organizations (35 with 20 tables or more), series and header drift (the owner's question), freshness, formats and CSV encoding, hand labels and question runs, licences, what is usable, advice for publishers.
+- Checked in Chrome at 1054 px, served from `explorer/`: no console errors. Fixed after that look: bar alignment, the changes table, one column name, decimals.
+
+**Decided**
+- **One source in the repo, the artifact is a copy.** The owner wants the page on the site and wants to reuse it. `page.js` calls only `dash.data`, `dash.draw` and `dash.colors`, so `runtime.js` (30 lines) runs it on the site. Cost of two copies: they drift at the first edit.
+- **No d3, no inline style or script.** The site CSP allows scripts and styles from the site only. Number formats are two small functions. Cost of d3: a 280 KB file for two calls.
+- **Romanian page.** The explorer and the readers of data.gov.ro use Romanian. An English version is a copy of `index.html` with other text; the data files stay the same.
+- **The classification "what the parser does" is by hand.** It comes from the parser code, and the page says so. Cost of measuring it: a before-and-after count for each defect class, which the parser does not store.
+
+**Measured, assumed**
+- All numbers come from `docs/quality/quality-v5.json` (wave 1, parser v5). The page says "valul 1" and must change after wave 2.
+- Not checked: the layout at 400 px (the browser window did not resize), and the artifact's own check (the owner's tab was hidden: `not_shown`).
+
+## 2026-12-08 — Opus review of P12b3 (MCP fixes, round 3)
+
+**Done**
+- Accepted P12b3. `python -m unittest tests.test_api`: 46 tests pass. Checked the new SQL: the `file` filter and the acronym pattern go in as parameters, and the pattern is escaped.
+- Added the new arguments and fields to `docs/specs/P12-mcp.md` (section "Additions of P12b2 and P12b3").
+- Sizes measured by the build: the mean `find_data` answer went from 10.7 KB to 8.4 KB; the largest card is 1,110 bytes.
+
+**Hard**
+- `match` with the full question text marks 32 of 44 answerable questions `weak`. The words that are missing are filter values ("Cluj", "primele"), which live in the rows, not in the titles.
+
+**Decided**
+- **Keep the 60% rule until question run 3.** An assistant calls `find_data` with short topic words, not with the whole question. So the build measured an input that assistants do not send. Run 3 measures `match` on the real calls. Cost of tuning now: a threshold tuned to the wrong input.
+- **Keep one rate-limit counter for all clients while the API is local.** On 127.0.0.1 all agents share one address, so a counter for each address changes nothing. P12c (public deploy) decides it.
+
 ## 2026-12-08 — P12b3 MCP fixes from the second run (Sonnet)
 
 **Done** (`api.py`, `tests/test_api.py`; API tests 46, from 40; all pass)
@@ -25,20 +58,6 @@
 - A card keeps `files` (not in the brief list; 4 bytes of data) so that the agent sees the size of a series. A card loses `caveats`; `tier` stays.
 - Aliases come from the initials only when there are 3 or more. Cost of 2 initials: false hits.
 - I did not change the spec `docs/specs/P12-mcp.md` (new `file`, `detail`, `words_found`, `words_missing`, `matching_files`, `only_totals_rows_match`); Opus decides.
-
-## 2026-12-08 — Opus review of P12b3 (MCP fixes, round 3)
-
-**Done**
-- Accepted P12b3. `python -m unittest tests.test_api`: 46 tests pass. Checked the new SQL: the `file` filter and the acronym pattern go in as parameters, and the pattern is escaped.
-- Added the new arguments and fields to `docs/specs/P12-mcp.md` (section "Additions of P12b2 and P12b3").
-- Sizes measured by the build: the mean `find_data` answer went from 10.7 KB to 8.4 KB; the largest card is 1,110 bytes.
-
-**Hard**
-- `match` with the full question text marks 32 of 44 answerable questions `weak`. The words that are missing are filter values ("Cluj", "primele"), which live in the rows, not in the titles.
-
-**Decided**
-- **Keep the 60% rule until question run 3.** An assistant calls `find_data` with short topic words, not with the whole question. So the build measured an input that assistants do not send. Run 3 measures `match` on the real calls. Cost of tuning now: a threshold tuned to the wrong input.
-- **Keep one rate-limit counter for all clients while the API is local.** On 127.0.0.1 all agents share one address, so a counter for each address changes nothing. P12c (public deploy) decides it.
 
 ## 2026-12-08 — Opus review of P13 (quality report, wave 1)
 

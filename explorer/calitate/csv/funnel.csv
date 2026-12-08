@@ -1,0 +1,6 @@
+ord	pas	resurse	pierdute	motiv
+1	Resurse în catalog	39996		
+2	Declarate tabelare (CSV, XLS, XLSX, ODS)	19695	20301	alte formate: XML, PDF, TXT, NetCDF și altele
+3	În valul 1 (set cu resursă nouă din 2025, fișier sub 10 MB)	5780	13915	13.617 în seturi fără resursă nouă din 2025; 283 peste 10 MB; 15 fără adresă
+4	Descărcate	5753	27	21 prea mari; 6 erori HTTP sau de rețea
+5	Citite, cu cel puțin un tabel	5708	45	42 fără tabel; 2 pagini HTML; 1 DOCX

@@ -1,0 +1,28 @@
+/* The claude.ai Data tokens that page.css uses, mapped to gov2 tokens. Only the static site loads this file. */
+.q-main {
+  --color-fg: rgb(var(--g2-color-text));
+  --color-fg-muted: rgb(var(--g2-color-text-muted));
+  --color-bg: rgb(var(--g2-color-page));
+  --color-panel: rgb(var(--g2-color-surface-sunken));
+  --color-border-line: rgb(var(--g2-color-line));
+  --color-ok: rgb(var(--g2-color-success-line));
+  --color-warn: rgb(var(--g2-color-warning-line));
+  --color-bad: rgb(var(--g2-color-danger-solid));
+  --q-accent: rgb(var(--g2-color-link));
+  --cds-chart-muted: rgb(var(--g2-color-line));
+  --cds-surface-popover: rgb(var(--g2-color-surface));
+  --cds-border: rgb(var(--g2-color-line));
+  --cds-shadow-popover: 0 2px 8px rgb(0 0 0 / .18);
+  --cds-text-secondary: rgb(var(--g2-color-text-muted));
+  --font-anthropic-sans: var(--g2-font-sans);
+  --font-anthropic-serif: var(--g2-font-sans);
+  --cds-font-size-caption: 14px;
+  --cds-font-size-body: 16px;
+  --cds-font-size-heading: 22px;
+  --cds-font-weight-medium: 600;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 16px; --cds-gap-lg: 24px; --cds-gap-xl: 40px;
+  --cds-pad-lg: 20px;
+  --cds-radius: 4px;
+  padding-block: 24px 48px;
+}
+.q-main .dash-skeleton:empty { min-height: 1.2em; background: var(--color-panel); border-radius: 4px; }

@@ -1,5 +1,6 @@
 # Releases
 
+- v0.38.0 — 2026-12-08 — P13 page: `explorer/calitate/` (data quality of data.gov.ro, served at `/calitate/`), `tools/quality-page.py`; the same page as a claude.ai Data artifact.
 - v0.37.0 — 2026-12-08 — P12b3: MCP round 3 (hint when only totals rows match, `match` by content words, organization acronyms, `file` for one file of a series, shorter cards, `describe(detail="columns")`, `--rate-limit`); spec updated.
 - v0.36.0 — 2026-12-08 — P13: `tools/quality-report.py` (funnel, formats, defects, organizations, series, freshness, usability, licences) and the findings on wave 1 (`docs/quality/`).
 - v0.35.0 — 2026-12-08 — Second blind question run on v5: 60 questions, 56 right by hand (93.3%), 4.4 tool calls for each question, no raw SQL; brief P12b3.
