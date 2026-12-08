@@ -1,5 +1,6 @@
 # Releases
 
+- v0.42.0 — 2026-12-08 — P10e1: key columns (county, tax ID, SIRUTA) in `keys.duckdb`; 8,159 key columns, precision checked.
 - v0.41.0 — 2026-12-08 — P12c1 deploy readiness (bundle, views on first use, per-client limits, Hetzner files); question run 4 on wave 2 (57/60 by hand); spec P10e.
 - v0.40.0 — 2026-12-08 — Wave 2: 12,806 more files, 55,446 tables (tier A 45.0%), 2,463 series; quality report and page data on wave 2.
 - v0.39.0 — 2026-12-08 — Question run 3 on P12b3 (v5): 58 of 60 by the grader, 60 of 60 by hand; 5 new backlog items from the agents.

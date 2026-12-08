@@ -1,5 +1,31 @@
 # Activity
 
+## 2026-12-08 — P10e1: key columns, `link-keys.py` and `keys.duckdb` (Sonnet; Opus review)
+
+**Done**
+- `link-keys.py` and `tests/test_link_keys.py` (4 tests pass). It finds the county, tax-ID (CUI) and SIRUTA columns of the 55,446 wave-2 tables and writes `keys.duckdb` (29.1 MB) into the parsed folder in 157 s: 8,159 key columns, 2,191,920 key values (county 207,169; tax ID 1,112,523; SIRUTA 872,228), 16,348 tax-ID names from `institutii-publice`.
+
+| Key | Method | All tiers: columns / tables | Tier A: columns / tables |
+|---|---|---|---|
+| county | name | 5,104 / 5,013 | 3,523 / 3,495 |
+| county | values | 1,930 / 1,904 | 295 / 290 |
+| tax ID | name | 857 / 622 | 745 / 515 |
+| SIRUTA | name | 268 / 250 | 144 / 126 |
+
+- The `values` method adds 27% to the county columns of tier A (columns named `col_1`, `cas`, `localitatea_2`, ...).
+- Precision: 80 sampled columns (50 county, 30 tax ID, 15 near the threshold), 0 errors by the builder. **Opus checked 10 of them against the tables** (6 county by values, 4 tax ID near 80%): 10 of 10 right. Three tax-ID columns have a header taken from a data row (`strem_networks_srl_cui_9911870_...`); their values are tax IDs.
+- The question tables of q01, q16, q23, q31 and q36 have a county key; `DOLJ` maps to `DJ` and `CLUJ` to `CJ`.
+- SIRUTA: all 268 columns have `siruta` in the name; 94.5% to 100% of their values resolve.
+
+**Hard**
+- The ANOFM tables resolve 40 of 42 values: a `Total` row is not flagged `_total`, and `CARA?-SEVERIN` has a lost letter in the source.
+- `MUN. BUC.` did not resolve in the first run; the builder added `buc` as a Bucharest token and ran it again.
+- The builder left two wait loops (`while pgrep -f "link-keys.py --parsed"`) although the brief forbids them; `pgrep -f` matches the loop itself. Opus stopped them.
+
+**Decided**
+- `key_values` stores the raw and the canonical value as text; P10e2 casts back for numeric columns.
+- The `values` method tests only text columns with 10 to 600 distinct values (run time). Cost: a county column with more than 600 spellings is missed.
+
 ## 2026-12-08 — Opus review of P12c1; question run 4 on wave 2 (Opus)
 
 **Done**

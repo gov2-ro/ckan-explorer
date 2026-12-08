@@ -40,7 +40,12 @@ Statuses: `[ ]` open, `[~]` in progress, `[x]` done, `[-]` dropped.
   - [~] **P10d — API and MCP on the Mac.** Brief: `docs/briefs/P10d-api.md`. First round on the parsed spike output; then a deploy decision (Hetzner is small).
     - First round built 2026-12-07: `api.py`, `tests/test_api.py` (9 tests). Accepted (v0.20.0). Runs on the wave-1 output: startup 31 s for 14,580 views; queries 7-600 ms. Open: deploy decision. `/docs` walkthrough with live examples, and search without diacritics: done 2026-12-07 (v0.23.0). Follow-ups: typed numbers for Romanian formats (P10c); views are made at startup (0.7 s for 515 tables; make them lazy at 20,000+); no result cache.
   - [x] P10d before any deploy: authentication or a per-client rate limit, an Origin allow-list, and lazy views for about 20,000 tables (now all views are made at startup: 31 s for 14,580 on the USB disk). Done in P12c1 (2026-12-08): per-client and global rate limits, `--allowed-host` (Host and Origin), lazy views. Authentication is not added: the limits and the host list stand in for it.
-  - [ ] P10e — Key columns (CUI, SIRUTA, county, year); links to `core-assets` and `institutii-publice`. Agree on the SEAP owner with `institutii-publice` first.
+  - [~] **P10e — Key columns.** Spec: `docs/specs/P10e-key-columns.md`. The SEAP owner question stays with P10x; P10e does not wait for it (spec decision).
+    - [x] P10e1 — `link-keys.py`, `keys.duckdb` (2026-12-08). Brief: `docs/briefs/P10e1-link-keys.md`.
+    - [ ] P10e2 — API and MCP use of `keys.duckdb` (`county`, `cui` arguments; `/v1/keys/...`; bundle). After P12b4. Cast the raw text back for numeric columns.
+    - [ ] P10e3 — Locality name to SIRUTA (with the county of the row); the year.
+    - [ ] Parser: some tables have a `Total` row that is not flagged `_total` (ANOFM `0fd36a4e`).
+    - [ ] Waits for owner of `institutii-publice`: a stable public URL for a record, to link a tax ID to org.gov2.ro.
 - [~] **P11 — Data explorer** (owner, 2026-12-07: "a UI that consumes this API"). Design: `docs/specs/P11-explorer.md`. Static pages served by `api.py`, vanilla JS, gov2 design system v0.19.2, Romanian copy.
   - [~] P11a — Search, dataset, table grid, SQL page, and four API additions. Brief: `docs/briefs/P11a-explorer.md`. Built 2026-12-07 (Sonnet; Opus reviews): `explorer/`, `api.py`, 16 API tests and 4 node tests pass. Entry in `docs/ACTIVITY.md`. Not checked in a browser.
   - [ ] P11 fixes from the Opus check at 406 px: the breadcrumb puts each "/" on its own line (needs a compact form); on the SQL page the answer comes after the "Tabele deschise" list; the Coloane tab lists all columns of a very wide table (up to 16,373). Not checked yet: dark theme, clipboard, CSV download.
