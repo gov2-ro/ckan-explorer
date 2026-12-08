@@ -57,6 +57,20 @@ Model: the public MCP of `tempo-ins-dump` (ins.gov2.ro): find, describe, look up
 
 Every answer carries the source URLs, the licence and a citation sentence.
 
+### Additions of P12b2 and P12b3 (2026-12-08)
+
+| Tool | Argument or field | Meaning |
+|---|---|---|
+| `find_data` | `match`, `words_found`, `words_missing` | The content words of the query found in the card (title, organization, acronyms, column names). `weak` means that fewer than 60% were found. It shows a missing topic only; the assistant still reads the card. |
+| `find_data` | `matching_files` | For a series: up to 3 member files whose file name or title rows match the query, with table id and period. |
+| `find_data` | card size | A card has at most about 1.5 KB: id, type, title, subtitle, organization, period range, files, rows, match, tier and 5 column names. Context, caveats and all columns are in `describe`. |
+| `describe` | `detail="columns"` | Names, types and units of the columns, with kind, tier, rows, caveats and citation; no sample rows. |
+| `column_values` | `values_in_totals_rows` | Values that exist only in rows marked as totals, with a note to use `totals="include"`. |
+| `query` | `file` | A table id of a member file: the query reads that file of the series only. Refusal `unknown_file` when the id is not a member. |
+| `query` | `only_totals_rows_match` | No data row matches, but this number of totals rows does; the first caveat says to call again with `totals="include"`. |
+| `find_data`, `query` | `organization` | The organization slug, a part of its title, or an acronym (initials without small words, or a name in brackets). |
+| all | `retry_after_seconds` | Set on the `rate_limited` refusal. `api.py --rate-limit N` sets the limit. The counter is one for all clients (backlog item). |
+
 ## Measure: a question set (P12b)
 
 About 40 real questions with checked answers (for example "rural schools in Cluj", "unemployment rate in Dolj, February 2026", "top buyers, Q2 2024"). Run them through an assistant on each release; report the share answered right. Claude Code agents run them on session tokens; no paid API.

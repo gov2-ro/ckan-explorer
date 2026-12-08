@@ -1,5 +1,45 @@
 # Activity
 
+## 2026-12-08 — P12b3 MCP fixes from the second run (Sonnet)
+
+**Done** (`api.py`, `tests/test_api.py`; API tests 46, from 40; all pass)
+- **Totals rows.** A `query` with `totals="exclude"` that finds no data row, but finds totals rows, says so first in `caveats` and sets `only_totals_rows_match` (the count). `column_values` lists the values that occur only in totals rows in `values_in_totals_rows` (20 at most) with a note.
+- **Match.** `find_data` takes the content words of the query (stop words out, accents removed before the split). The best card gives `words_found` and `words_missing`. Each card has `match`: `good` at 60% or more of the words in the title, the context or the organization; `weak` for some; `none` for no word. The answer `match` is the best card. A column-name match alone no longer gives `good`.
+- **Acronyms.** Each organization has aliases: the initials of its name without small words (3 initials or more) and a name in brackets. `organization=` and the query words match them (`ANPIS`, `ISC`, `ANL`, `ADR` all find their organization).
+- **One file of a series.** A series card lists `matching_files` (3 at most: table id, period, file name) with the most query words. `query` takes `file` (a table id of a member); it skips the overlap rule and the source block lists that file only. Refusal `unknown_file`.
+- **Size.** A `find_data` card has: id, type, title, subtitle, organization, period, files, rows, match, tier, 5 column names, and `matching_files`. `context`, `caveats`, `kind`, `columns` and `same_title_as` are out of the card. `describe` takes `detail="columns"`.
+- **Rate limit.** `--rate-limit N` (default 120). A refusal has `retry_after_seconds` and a hint with the wait time.
+
+**Measured** (v5 data, my own API on port 8011; the 60 questions of `eval/questions.json` as `find_data` text; no assistant)
+- `match`, before (all `good`) and after: must-refuse 16: `good` 16 / 3 (q37, q51, q57), `weak` 0 / 13, `none` 0 / 0. Answerable 44: `good` 44 / 12, `weak` 0 / 32, `none` 0 / 0.
+- Sizes (bytes of the JSON answer), before and after: `find_data` on q06 text 14,233 / 7,943; on q11 text 11,417 / 10,004; `describe` of the q06 table 5,662 / 5,662 (full) and 1,686 (`detail="columns"`); `describe` of series `c773d4c71d` 24,873 / 24,873 (full) and 3,724 (columns); `column_values` 1,967 / 1,967; `query` with `group_by` 4,306 / 4,306. The largest card over 50 questions: 1,110 bytes. Mean `find_data` answer over 60 questions: 10.7 KB / 8.4 KB.
+- q06: `query` for "Total excluding LULUCF" 2021 now says in the first caveat that 32 totals rows match. `column_values` of `category` lists "Total excluding LULUCF" and "Total including LULUCF" (992 rows each).
+
+**Hard**
+- **`match` does not separate the two groups well.** 13 of 16 must-refuse questions are `weak`, as are 32 of 44 answerable ones. A full question holds words that are in the rows, not in the titles ("Cluj", "județul", "primele"). The three `good` refusals ask for a value that the right table lacks (a total over text amounts, a year, a month). `match` shows a missing topic, not a missing value. The agent must still read the card.
+- The old word split broke `România` into `roma` and `nia` (it split at the accent mark). Fixed: the accent comes off before the split.
+- **The rate limit is one counter for all clients, not one for each client address.** The brief and the run entry say "for each client". The code did not change that. `--rate-limit` sets the one counter.
+
+**Decided**
+- Stop words: a short list (`din`, `the`, `care`, `fost`, `which`, `each`, `primele`, `fiecare` ...). Cost of none: words with no topic count as missing and push `match` down. Cost of a long list: a real topic word could drop. The list is in `STOP_WORDS`.
+- A card keeps `files` (not in the brief list; 4 bytes of data) so that the agent sees the size of a series. A card loses `caveats`; `tier` stays.
+- Aliases come from the initials only when there are 3 or more. Cost of 2 initials: false hits.
+- I did not change the spec `docs/specs/P12-mcp.md` (new `file`, `detail`, `words_found`, `words_missing`, `matching_files`, `only_totals_rows_match`); Opus decides.
+
+## 2026-12-08 — Opus review of P12b3 (MCP fixes, round 3)
+
+**Done**
+- Accepted P12b3. `python -m unittest tests.test_api`: 46 tests pass. Checked the new SQL: the `file` filter and the acronym pattern go in as parameters, and the pattern is escaped.
+- Added the new arguments and fields to `docs/specs/P12-mcp.md` (section "Additions of P12b2 and P12b3").
+- Sizes measured by the build: the mean `find_data` answer went from 10.7 KB to 8.4 KB; the largest card is 1,110 bytes.
+
+**Hard**
+- `match` with the full question text marks 32 of 44 answerable questions `weak`. The words that are missing are filter values ("Cluj", "primele"), which live in the rows, not in the titles.
+
+**Decided**
+- **Keep the 60% rule until question run 3.** An assistant calls `find_data` with short topic words, not with the whole question. So the build measured an input that assistants do not send. Run 3 measures `match` on the real calls. Cost of tuning now: a threshold tuned to the wrong input.
+- **Keep one rate-limit counter for all clients while the API is local.** On 127.0.0.1 all agents share one address, so a counter for each address changes nothing. P12c (public deploy) decides it.
+
 ## 2026-12-08 — Opus review of P13 (quality report, wave 1)
 
 **Done**

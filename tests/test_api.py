@@ -264,6 +264,36 @@ def add_p12b2(parsed, d, con_en):
         con_en.execute('insert into series_columns values (?,?,?,?,1.0)', [SK, c, RID5 + '/0/0', b])
 
 
+RID9 = '99999999-9999-9999-9999-999999999999'
+RID10, RID11, RID12 = ('10101010-1010-1010-1010-101010101010', '11111111-aaaa-1111-1111-111111111111', '12121212-1212-1212-1212-121212121212')
+ANPIS = 'Agenția Națională pentru Plăți și Inspecție Socială'
+
+
+def add_p12b3(parsed, d, con_en):
+    """P12b3 fixture on top of p12b2: a table of an organization with a long name (acronym ANPIS), and three more files of the series with their own file names."""
+    con = duckdb.connect(os.path.join(parsed, 'catalog.duckdb'))
+    for rid, pkg, per, fname in ((RID9, 'p9', None, 'venit.xlsx'), (RID10, 'p10', '2024-03', 'Plati martie.xlsx'), (RID11, 'p11', '2024-04', 'Alte plati aprilie.xlsx'), (RID12, 'p12', '2024-05', 'Alte plati mai.xlsx')):
+        os.makedirs(os.path.join(parsed, 'tables', rid))
+        con.execute("insert into resources values (?,?,?,?,?,?,?,?,?,?,?)", [rid, pkg, 'org-s', 'XLS', 'xls', 10, 'z', 'ok', None, 1, '2026-12-07T10:00:00+00:00'])
+        con.execute("insert into tables values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [rid + '/0/0', rid, 0, 'S', 0, 0, 0, 2, 3, 0.9, [], [], '', 'tables/%s/0-0.parquet' % rid])
+        con.execute("copy (select * from (values ('Alfa', 100, 1.5, false), ('Beta', 200, 2.5, true)) v(firma, cui, valoare, _total)) to '%s' (format parquet)" % os.path.join(parsed, 'tables', rid, '0-0.parquet'))
+        for i, (sx, n, t) in enumerate((('Firma', 'firma', 'VARCHAR'), ('CUI', 'cui', 'BIGINT'), ('Valoare', 'valoare', 'DOUBLE')), 1):
+            con.execute('insert into columns values (?,?,?,?,?,?)', [rid + '/0/0', i, sx, n, t, 0.0])
+        con_en.execute('insert into table_class values (?,?,?,?,?,?)', [rid + '/0/0', 'data', 'A', ['x'], None, 'ro'])
+        if per:
+            con_en.execute("insert into series_members values (?,?,?,'resource_name',[],true,NULL,?)", [SK, rid + '/0/0', per, 'h' + rid[:2]])
+            for c, b in (('denumire', 'firma'), ('cui', 'cui'), ('valoare', 'valoare'), ('nota', None)):
+                con_en.execute('insert into series_columns values (?,?,?,?,1.0)', [SK, c, rid + '/0/0', b])
+    con.close()
+    with open(os.path.join(d, 'datasets.jsonl'), 'a') as fh:
+        for pid, rid, title, org, rname in (('p9', RID9, 'Venit minim de incluziune', ANPIS, 'venit.xlsx'), ('p10', RID10, 'Plati p10', 'ORG-S', 'Plati martie.xlsx'),
+                                            ('p11', RID11, 'Plati p11', 'ORG-S', 'Alte plati aprilie.xlsx'), ('p12', RID12, 'Plati p12', 'ORG-S', 'Alte plati mai.xlsx')):
+            fh.write(json.dumps({'id': pid, 'name': 'd-' + pid, 'title': title, 'license_title': 'OGL-ROU-1.0', 'notes': '', 'metadata_modified': '2026-01-01',
+                                 'organization': {'name': org.lower()[:20], 'title': org},
+                                 'resources': [{'id': rid, 'name': rname, 'url': 'https://data.gov.ro/dataset/%s/resource/%s/download/x.xls' % (pid, rid), 'format': 'XLS'}]}) + '\n')
+    con_en.execute("update series set members = 6 where series_id = ?", [SK])
+
+
 def make_enrich(parsed, mode=None):
     """Two members of one series: the second one types `cui` as text, renames `firma` to `denumire` and has the extra column `nota`."""
     d = os.path.dirname(parsed)
@@ -306,8 +336,10 @@ def make_enrich(parsed, mode=None):
       os.makedirs(os.path.join(parsed, 'series'))
       en.execute("copy (select * from (values ('2024-01', 'resource_name', 'x/0/0', 'Mat', 1, 1.0, 'n', false)) v(period, period_source, table_id, denumire, cui, valoare, nota, _total)) to '%s' (format parquet)"
                  % os.path.join(parsed, 'series', 's_%s.parquet' % SK))
-    if mode == 'p12b2':
+    if mode in ('p12b2', 'p12b3'):
         add_p12b2(parsed, d, con_en=en)
+    if mode == 'p12b3':
+        add_p12b3(parsed, d, con_en=en)
     en.close()
 
 
@@ -439,7 +471,7 @@ class McpToolTests(_Small):
         self.assertEqual(self.tool('find_data', query='judete')['cards'], [])
         r = self.tool('find_data', query='judete', include_unchecked=True)
         self.assertEqual([c['tier'] for c in r['cards']], ['B'])
-        self.assertIn('nivel B', r['cards'][0]['caveats'][0])
+        self.assertNotIn('caveats', r['cards'][0])                      # a short card (P12b3)
         self.assertEqual(self.tool('find_data', kind='nope')['code'], 'bad_argument')
 
     def test_mcp_query_excludes_totals(self):
@@ -458,6 +490,19 @@ class McpToolTests(_Small):
         r = self.tool('query', id=TID, filters=[{'column': 'firma', 'op': 'in', 'value': ['Alfa SRL', 'Beta SA']}, {'column': 'cui', 'op': 'ne', 'value': 100}])
         self.assertEqual([x[0] for x in r['rows']], ['Beta SA'])
         self.assertTrue(any('column_values' in c for c in self.tool('query', id=TID, filters=[{'column': 'firma', 'op': 'eq', 'value': 'zzz'}])['caveats']))
+
+    def test_mcp_hint_when_only_totals_rows_match(self):
+        r = self.tool('query', id=self.T3, filters=[{'column': 'firma', 'op': 'eq', 'value': 'Beta'}])      # Beta is in a totals row only
+        self.assertEqual((r['row_count'], r['only_totals_rows_match']), (0, 1))
+        self.assertIn('totals="include"', r['caveats'][0])
+        r = self.tool('query', id=self.T3, filters=[{'column': 'firma', 'op': 'eq', 'value': 'Beta'}], aggregates=[{'fn': 'count'}])
+        self.assertEqual((r['rows'], r['only_totals_rows_match']), ([[0]], 1))       # an aggregate over no data row gives 0
+        self.assertEqual(self.tool('query', id=self.T3, filters=[{'column': 'firma', 'op': 'eq', 'value': 'Beta'}], totals='include')['row_count'], 1)
+        self.assertNotIn('only_totals_rows_match', self.tool('query', id=self.T3))
+        v = self.tool('column_values', id=self.T3, column='firma')
+        self.assertEqual(([x['value'] for x in v['values']], [x['value'] for x in v['values_in_totals_rows']]), (['Alfa'], ['Beta']))
+        self.assertIn('totals="include"', v['totals_values_note'])
+        self.assertNotIn('values_in_totals_rows', self.tool('column_values', id=TID, column='firma'))      # no totals rows in this table
 
     def test_mcp_query_group_by_sum(self):
         r = self.tool('query', id=SK, group_by=['period'], aggregates=[{'fn': 'sum', 'column': 'valoare'}, {'fn': 'count'}], sort='period')
@@ -542,12 +587,8 @@ class McpFixesTests(_Small):
         self.assertEqual(len(cards), 2)
         subs = [c['subtitle'] for c in cards]
         self.assertEqual(len(set(subs)), 2)                              # the subtitles differ
-        for c in cards:
-            self.assertEqual(c['same_title_as'], [o['id'] for o in cards if o is not c])
         self.assertTrue(any('Iulie' in x or 'August' in x for x in subs))
         self.assertTrue(any('PATURI IN SPITALE' in x for x in subs))      # the file name that the other card lacks
-        one = self.tool('find_data', query='firme')['cards'][0]
-        self.assertNotIn('same_title_as', one)
 
     def test_mcp_query_one_file_per_period(self):
         d = self.tool('describe', id=SK)
@@ -565,7 +606,7 @@ class McpFixesTests(_Small):
     def test_mcp_find_data_matches_file_name(self):
         r = self.tool('find_data', query='paturi spitale')
         self.assertEqual([c['title'] for c in r['cards']], ['Raport lunar'])
-        self.assertIn('PATURI IN SPITALE', r['cards'][0]['context'])
+        self.assertIn('PATURI IN SPITALE', self.tool('describe', id=r['cards'][0]['id'])['context'])      # the card has no context; describe has it
 
     def test_mcp_find_data_no_match_signal(self):
         self.assertEqual(self.tool('find_data', query='firme')['match'], 'good')
@@ -573,8 +614,9 @@ class McpFixesTests(_Small):
         self.assertEqual((r['match'], r['cards']), ('none', []))
         self.assertIn('data.gov.ro', r['match_note'])
         self.assertIn('may not be', self.tool('find_data', query='zzzzqq', lang='en')['match_note'])
-        w = self.tool('find_data', query='spitale')                      # the word is in a file name only: a weak match
-        self.assertEqual((w['match'], len(w['cards'])), ('weak', 1))
+        w = self.tool('find_data', query='firme zzzzqq')                 # one of two content words: a weak match
+        self.assertEqual((w['match'], w['words_found'], w['words_missing']), ('weak', ['firme'], ['zzzzqq']))
+        self.assertEqual(self.tool('find_data', query='spitale')['match'], 'good')       # the file name is in the context
 
     def test_mcp_describe_unit_and_context(self):
         cols = {c['name']: c for c in self.tool('describe', id=RID7 + '/0/0')['columns']}
@@ -597,6 +639,92 @@ class McpFixesTests(_Small):
         self.assertIn('apelează', self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'cui'}])['hint'])
         self.assertIn('call column_values', self.tool('query', id=SK, aggregates=[{'fn': 'sum', 'column': 'cui'}], lang='en')['hint'])
         self.assertIn('find_data', self.tool('describe', id='nope', lang='en')['hint'])
+
+
+@unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')
+class McpRound3Tests(_Small):
+    """P12b3: match by content words, organization acronyms, one file of a series, short answers, rate limit."""
+    MODE = 'p12b3'
+    H = McpToolTests.H
+    tool = McpToolTests.tool
+
+    def test_mcp_match_needs_most_content_words(self):
+        r = self.tool('find_data', query='lista de firme din')              # `de` and `din` are not content words
+        self.assertEqual((r['match'], r['words_found'], r['words_missing']), ('good', ['lista', 'firme'], []))
+        r = self.tool('find_data', query='firme salariul mediu')           # 1 of 3 words
+        self.assertEqual((r['match'], r['words_found'], r['words_missing']), ('weak', ['firme'], ['salariul', 'mediu']))
+        self.assertEqual((r['cards'][0]['title'], r['cards'][0]['match']), ('Lista firme', 'weak'))
+        r = self.tool('find_data', query='lista firme zzzzqq')             # 2 of 3 words: 67%
+        self.assertEqual(r['match'], 'good')
+        for q in ('rata inflatiei 2025', 'salariul mediu net judete'):
+            r = self.tool('find_data', query=q)
+            self.assertNotEqual(r['match'], 'good', q)
+            self.assertTrue(r['words_missing'], q)
+            self.assertIn('match_note', r)
+        self.assertEqual(self.tool('find_data', query='judete', include_unchecked=True)['match'], 'good')     # a column-name match alone is not enough, a title match is
+        r = self.tool('find_data', query='cui')                            # the word is a column name of the series only
+        self.assertEqual((r['match'], r['words_found']), ('none', []))
+
+    def test_mcp_organization_acronym(self):
+        self.assertEqual(self.mod.org_aliases(ANPIS), ['anpis'])
+        self.assertEqual(self.mod.org_aliases('Autoritatea pentru Digitalizarea României'), ['adr'])
+        self.assertEqual(self.mod.org_aliases('Agenția Română'), [])      # 2 initials only
+        self.assertEqual(self.mod.org_aliases('Autoritatea pentru Digitalizarea României (ADR)'), ['adr'])
+        self.assertEqual(self.mod.org_aliases('Inspectoratul de Stat în Construcții'), ['isc'])
+        for kw in ({'organization': 'ANPIS'}, {'organization': 'anpis', 'query': 'venit'}, {'query': 'ANPIS'}):
+            r = self.tool('find_data', **kw)
+            self.assertEqual([c['title'] for c in r['cards']], ['Venit minim de incluziune'], kw)
+        self.assertEqual(self.tool('find_data', organization='ANPXX')['cards'], [])
+        self.assertEqual(self.tool('find_data', query='venit', organization='ORG-S')['cards'], [])
+
+    def test_mcp_series_matching_files(self):
+        r = self.tool('find_data', query='plati martie')
+        card = [c for c in r['cards'] if c['id'] == SK][0]
+        self.assertEqual(card['matching_files'][0], {'table_id': RID10 + '/0/0', 'period': '2024-03', 'file': 'Plati martie.xlsx'})
+        self.assertLessEqual(len(card['matching_files']), 3)
+        r = self.tool('find_data', query='plati')                           # every file has the word, none stands out more than the others: the 3 newest of the best
+        self.assertLessEqual(len([c for c in r['cards'] if c['id'] == SK][0].get('matching_files', [])), 3)
+        q = self.tool('query', id=SK, file=RID10 + '/0/0', sort='denumire', totals='include')
+        self.assertEqual([x[q['columns'].index('denumire')] for x in q['rows']], ['Alfa', 'Beta'])
+        self.assertEqual((q['row_count'], q['source']['files']), (2, 1))
+        self.assertEqual(self.tool('query', id=SK, file=RID10 + '/0/0', aggregates=[{'fn': 'count'}])['rows'], [[1]])        # the totals row is out
+        self.assertEqual(self.tool('query', id=SK, file='nope/0/0')['code'], 'unknown_file')
+        self.assertEqual(self.tool('query', id=TID, file=RID10 + '/0/0')['code'], 'bad_argument')
+
+    def test_mcp_short_answers(self):
+        r = self.tool('find_data', query='plati')
+        keys = {'id', 'type', 'title', 'subtitle', 'organization', 'period_from', 'period_to', 'files', 'rows', 'match', 'tier', 'matching_files', 'column_names'}
+        for c in r['cards']:
+            self.assertLessEqual(set(c), keys)
+            self.assertLessEqual(len(c['column_names']), 5)
+            self.assertLessEqual(len(json.dumps(c, ensure_ascii=False)), 1500)
+        full = self.tool('describe', id=SK)
+        short = self.tool('describe', id=SK, detail='columns')
+        self.assertEqual([c['name'] for c in short['columns']], [c['name'] for c in full['columns']])
+        self.assertEqual(set(short['columns'][0]), {'name', 'type', 'unit'})
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)))
+        self.assertNotIn('sample_rows', short)
+        self.assertIn('citation', short)
+        t = self.tool('describe', id=TID, detail='columns')
+        self.assertEqual([(c['name'], c['type']) for c in t['columns']], [('firma', 'VARCHAR'), ('cui', 'BIGINT'), ('valoare', 'DOUBLE')])
+        self.assertEqual(self.tool('describe', id=TID, detail='x')['code'], 'bad_argument')
+
+    def test_mcp_rate_limit_says_how_long_to_wait(self):
+        api = self.client.app.state.api
+        old = api.rate_limit
+        api.rate_limit = 3
+        api.calls[:] = []
+        try:
+            for _ in range(3):
+                self.assertNotIn('refused', self.tool('find_data', query='firme'))
+            r = self.tool('find_data', query='firme', lang='en')
+            self.assertEqual((r['refused'], r['code']), (True, 'rate_limit'))
+            self.assertTrue(1 <= r['retry_after_seconds'] <= 60)
+            self.assertIn('%d seconds' % r['retry_after_seconds'], r['hint'])
+            self.assertIn('3 calls per minute', r['reason'])
+        finally:
+            api.rate_limit = old
+            api.calls[:] = []
 
 
 @unittest.skipUnless(HAVE, 'fastapi, duckdb, mcp or httpx missing')

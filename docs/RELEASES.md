@@ -1,5 +1,6 @@
 # Releases
 
+- v0.37.0 — 2026-12-08 — P12b3: MCP round 3 (hint when only totals rows match, `match` by content words, organization acronyms, `file` for one file of a series, shorter cards, `describe(detail="columns")`, `--rate-limit`); spec updated.
 - v0.36.0 — 2026-12-08 — P13: `tools/quality-report.py` (funnel, formats, defects, organizations, series, freshness, usability, licences) and the findings on wave 1 (`docs/quality/`).
 - v0.35.0 — 2026-12-08 — Second blind question run on v5: 60 questions, 56 right by hand (93.3%), 4.4 tool calls for each question, no raw SQL; brief P12b3.
 - v0.34.0 — 2026-12-08 — P12a3 parser v5: subtotal rows (`_total` 3,736 to 20,230 rows), number patterns (15,497 columns from text to numbers), implicit fill-down, trimmed text, CSV rows not dropped (1,093 recovered); series keys kept by member overlap (563 of 569); tier A 8,851 tables, 92.5% `yes` on a fresh sample.
