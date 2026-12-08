@@ -2,7 +2,7 @@
 
 Usage (needs fastapi, duckdb, mcp, uvicorn; the first round binds to 127.0.0.1 only):
   python3 api.py --parsed DIR --catalog data/data.gov.ro/datasets.jsonl [--port 8010] [--debug]
-    [--host 127.0.0.1] [--allowed-host NAME ...] [--proxy-headers] [--rate-limit 60] [--global-rate-limit 300] [--memory-limit 1GB]
+    [--host 127.0.0.1] [--allowed-host NAME ...] [--proxy-headers] [--rate-limit 60] [--global-rate-limit 300] [--memory-limit 1GB] [--catalog-memory-limit 512MB]
 
 --parsed holds catalog.duckdb and tables/ (parse-tables.py output). Parquet paths in the catalog are relative to it.
 The API writes nothing and sends no network requests. Docs: /docs. MCP: POST /mcp (streamable HTTP, stateless).
@@ -35,7 +35,7 @@ MCP_CALLS_PER_MINUTE = 60         # per client (P12c1)
 MCP_GLOBAL_CALLS_PER_MINUTE = 300 # all clients together
 SQL_WAIT_SECONDS = 5.0            # a second /sql statement waits this long for the first one, then gets 429
 RATE_KEYS = 5000                  # clients in the rate table; the least recently seen is dropped
-STOP_WORDS = frozenset('din the and for was were are what how many much with from care fost sunt este era erau avut pentru sau prin intre peste pana catre mai cel cea cei cele lui ale unui unei cati cate cat ceea ori daca which have has had did does each between cum primele fiecare dupa'.split())     # words that carry no topic (P12b3)
+STOP_WORDS = frozenset('din the and for was were are what how many much with from care fost sunt este era erau avut pentru sau prin intre peste pana catre mai cel cea cei cele lui ale unui unei cati cate cat ceea ori daca which have has had did does each between cum primele fiecare dupa most about that this when where who than into over some any also there their its'.split())     # words that carry no topic (P12b3)
 ORG_SMALL = frozenset('de din pentru si in la a al ale cu pe of the and for sau prin sub lui catre'.split())      # words of an organization name that give no initial
 MATCH_GOOD = 0.6                  # `match` is good when this share of the content words of the query is in the title, the context or the organization (P12b3)
 MCP_PARALLEL = 2
@@ -47,6 +47,10 @@ TIERS = ('A', 'B', 'C')
 KINDS = ('data', 'lookup', 'text', 'layout', 'fragment')
 META_COLS = ('period', 'period_source', 'table_id')
 CONTEXT_CHARS = 300               # the `context` of a card or of describe (P12b2)
+TITLE_SCORE, REST_SCORE = 2, 1             # a query word in the title part of a card counts 2, in another part 1 (times its weight)
+NUMBER_WEIGHT = 0.25                # a number in a query (a count) weighs less than a word; a year or a year range (2025-2026) keeps the full weight (P12b4)
+YEAR_RE = re.compile(r'(19|20)\d\d')
+SERIES_VALUES = 3000               # cell values kept in the search text of one series (P12b4)
 OVERLAP = 0.5                     # two files of one period "overlap" when this share of the smaller file's rows is in both (P12b2)
 UNITS = [(re.compile(r'\bmii\s+(lei|ron|euro|eur)\b|\bthousand\s+(lei|ron|euro|eur)\b'), 'mii lei'), (re.compile(r'\b(mil|milioane|mln)\.?\s+(lei|ron|euro|eur)\b'), 'milioane lei'),
          (re.compile(r'\b(lei|ron)\b'), 'lei'), (re.compile(r'\b(euro|eur)\b|€'), 'euro'), (re.compile(r'%|\bprocent'), '%'),
@@ -160,6 +164,48 @@ def strip_text(t):
     return ''.join(ch for ch in unicodedata.normalize('NFKD', (t or '').lower()) if not unicodedata.combining(ch))
 
 
+def fold(v):
+    """The form of a text for a comparison: lower case, no accents (ş = ș, ţ = ț), no space at the ends (P12b4). The SQL twin is `trim(strip_accents(lower(x)))`."""
+    return strip_text(str(v)).strip()
+
+
+PERIOD_RE = re.compile(r'(\d{4})(?:-(?:(\d{2})(?:-\d{2})?|[Qq]([1-4])|[Ss]([12])))?')
+
+
+def period_months(p):
+    """The months that a period text covers, as (first, last) with month index year*12+month-1: `2024` (the year), `2024-05` or `2024-05-17` (the month),
+    `2024-Q2` (3 months), `2024-S1` (6 months). None for another text (P12b4)."""
+    m = PERIOD_RE.fullmatch((p or '').strip())
+    if not m:
+        return None
+    y = int(m.group(1)) * 12
+    if m.group(2):
+        mo = int(m.group(2))
+        return (y + mo - 1, y + mo - 1) if 1 <= mo <= 12 else None
+    if m.group(3):
+        q = int(m.group(3))
+        return y + 3 * q - 3, y + 3 * q - 1
+    if m.group(4):
+        h = int(m.group(4))
+        return y + 6 * h - 6, y + 6 * h - 1
+    return y, y + 11
+
+
+def period_in(per, lo='', hi=''):
+    """True when the period text `per` (of a series member) overlaps the range from `lo` to `hi` (bounds as 2024, 2024-05, 2024-Q2).
+    A month matches the quarter and the year that hold it. A bound or period that is no period text compares as a text prefix, as before P12b4."""
+    if not per:
+        return False
+    pm = period_months(per)
+    lm, hm = period_months(lo) if lo else None, period_months(hi) if hi else None
+    ok = True
+    if lo:
+        ok = ok and ((pm[1] >= lm[0]) if pm and lm else per[:len(lo)] >= lo)
+    if hi:
+        ok = ok and ((pm[0] <= hm[1]) if pm and hm else per[:len(hi)] <= hi)
+    return ok
+
+
 def org_aliases(title):
     """Short names of an organization (P12b3): the initials of its name without the small words (`Agenția Națională pentru Locuințe` -> `anl`)
     and a name in brackets (`(ADR NE)` -> `adr ne`, `adrne`). Lower case, no accents. Needs 3 initials or more."""
@@ -180,9 +226,10 @@ def org_aliases(title):
 def query_words(query):
     """The content words of a query as (normalized word, pattern, SQL function). A word of 4 letters or fewer matches as a whole word;
     a longer word loses its last 2 letters (consulare -> consula). Words of under 3 letters and stop words are left out."""
-    words = []
+    words, seen = [], set()
     for w in re.split(r'[^\w]+', strip_text(query)):          # accents first: `România` must not split at the `â`
-        if len(w) >= 3 and w not in STOP_WORDS:
+        if len(w) >= 3 and w not in STOP_WORDS and w not in seen:      # a word that repeats counts once (P12b4)
+            seen.add(w)
             words.append((w, '(^|[^a-z0-9])%s([^a-z0-9]|$)' % re.escape(w), 'regexp_matches') if len(w) <= 4 else (w, w[:max(4, len(w) - 2)], 'contains'))
     return words
 
@@ -253,7 +300,7 @@ class ClientKey:
 
 
 class Api:
-    def __init__(self, parsed, catalog, debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB'):
+    def __init__(self, parsed, catalog, debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB', catalog_memory_limit='512MB'):
         t0 = time.time()
         self.rate_limit, self.global_rate_limit, self.memory_limit = rate_limit, global_rate_limit, memory_limit
         self.mcp_limiter = Limiter(lambda: self.rate_limit, lambda: self.global_rate_limit)
@@ -263,10 +310,14 @@ class Api:
         self.parsed = os.path.abspath(parsed)
         self.tables_dir = os.path.join(self.parsed, 'tables')
         self.main = duckdb.connect(':memory:')
+        self.main.execute("set memory_limit='%s'" % catalog_memory_limit.replace("'", ''))      # the catalog and the search texts: without a limit DuckDB may use 80% of the RAM (P12b4)
         self.main.execute("attach '%s' as cat (read_only)" % os.path.join(self.parsed, 'catalog.duckdb').replace("'", "''"))
         self._load_datasets(catalog)
         self._attach_enrich()
+        self._attach_vals()
         self.hay_ready = False
+        self.df_cache = {}             # (pattern, SQL function) of a query word -> number of cards with the word (P12b4)
+        self.n_docs = None
         self.col_format = bool(self.main.execute("select 1 from duckdb_columns() where database_name='cat' and table_name='columns' and column_name='format'").fetchall())
         self._hay()
         self.sql = duckdb.connect(':memory:')
@@ -319,6 +370,15 @@ class Api:
                     'duplicate_of varchar, content_hash varchar)',
                     'create table en.series_columns(series_id varchar, canonical varchar, table_id varchar, source_name varchar, score double)'):
             self.main.execute(ddl)
+
+    def _attach_vals(self):
+        """Attaches valhay.duckdb (tools/build-value-index.py: cell values of small text columns, register flags) read only. Without the file the search has no cell values and no register is known (P12b4)."""
+        path = os.path.join(self.parsed, 'valhay.duckdb')
+        self.has_vals = os.path.isfile(path)
+        self.registers = {}
+        if self.has_vals:
+            self.main.execute("attach '%s' as vh (read_only)" % path.replace("'", "''"))
+            self.registers = {r[0]: r[1] for r in self.main.execute('select series_id, overlap from vh.registers where is_register').fetchall()}
 
     def ensure_views(self, sql):
         """Makes the table views that the statement names (P12c1). A name without a table is left alone: the statement then fails as before."""
@@ -867,6 +927,12 @@ class Api:
             self.main.execute("create or replace table memhay as select t.table_id, strip_accents(lower(coalesce(x.name, '') || ' ' || coalesce(regexp_extract(x.url, '[^/]*$'), '') || ' ' || coalesce(t.notes, ''))) as hay, "
                               "coalesce(x.name, regexp_extract(x.url, '[^/]*$')) as fname "
                               "from cat.tables t join cat.resources r on r.resource_id = t.resource_id left join dres x on x.id = t.resource_id")
+            self.main.execute('create or replace table valtab(table_id varchar, hay varchar)')
+            self.main.execute('create or replace table valser(series_id varchar, hay varchar)')
+            if self.has_vals:
+                self.main.execute("insert into valtab select table_id, array_to_string(vals, ' | ') from vh.vals")
+                self.main.execute("insert into valser select m.series_id, array_to_string(list_slice(list_distinct(flatten(list(v.vals))), 1, %d), ' | ') "
+                                  "from en.series_members m join vh.vals v on v.table_id = m.table_id where m.duplicate_of is null group by 1" % SERIES_VALUES)
             self.alias = {}                    # organization title -> its short names, lower case, separated by a space (P12b3)
             for (title,) in self.main.execute('select distinct org_title from ds where org_title is not null').fetchall():
                 a = org_aliases(title)
@@ -877,6 +943,47 @@ class Api:
                 self.main.execute('insert into orgx select unnest(?::varchar[]), unnest(?::varchar[])', [list(self.alias), list(self.alias.values())])
             self.hay_ready = True
 
+    # search texts: a title part (weight 2) and other parts (weight 1) of a series and of a table (P12b4: cell values, word weights)
+    S_FROM = 'en.series s left join serieshay sh on sh.series_id = s.series_id left join orgx ox on ox.org_title = s.org_title left join valser vs on vs.series_id = s.series_id'
+    S_TITLE = "strip_accents(lower(s.title || ' ' || coalesce(s.org_title, '') || ' ' || coalesce(ox.alias, '')))"
+    S_REST = ("strip_accents(lower(s.signature || ' ' || array_to_string(s.column_names, ' ')))", "coalesce(sh.hay, '')", "coalesce(vs.hay, '')")
+    T_FROM = ('cat.tables t join cat.resources r on r.resource_id = t.resource_id left join ds d on d.id = r.package_id join en.table_class tc on tc.table_id = t.table_id '
+              'left join orgx ox on ox.org_title = d.org_title left join colhay h on h.table_id = t.table_id left join filehay fh on fh.table_id = t.table_id '
+              'left join valtab vt on vt.table_id = t.table_id left join en.series_members sm on sm.table_id = t.table_id')
+    T_TITLE = "strip_accents(lower(coalesce(d.title,'') || ' ' || coalesce(t.sheet_name,'') || ' ' || coalesce(d.org_title,'') || ' ' || coalesce(ox.alias, '')))"
+    T_REST = ("coalesce(h.hay, '')", "coalesce(fh.hay, '')", "coalesce(vt.hay, '')")
+    T_DOCS = "tc.tier in ('A', 'B') and sm.series_id is null"      # a table that is a card of its own
+
+    @staticmethod
+    def score_sql(title, rest, words, weights):
+        """The score of a card: for each query word its weight times 2 (word in the title part) or 1 (in another part). Returns (SQL, parameters)."""
+        t, p = '0', []
+        for (_, wd, fn), wt in zip(words, weights):
+            t += ' + %r * (case when %s(%s, ?) then %d when %s then %d else 0 end)' % (float(wt), fn, title, TITLE_SCORE, ' or '.join('%s(%s, ?)' % (fn, r) for r in rest), REST_SCORE)
+            p += [wd] * (1 + len(rest))
+        return t, p
+
+    def word_weights(self, qw):
+        """The weight of each query word: ln(1 + N / df), with N the number of cards (series and single tables) and df the number of cards that have the word.
+        A common word ("achizitii") weighs less than a rare one ("lulucf"). The df of a word is counted once (cache)."""
+        new = [w for w in qw if (w[1], w[2]) not in self.df_cache]
+        if new:
+            sc, sp = '', []
+            tc_, tp = '', []
+            for _, wd, fn in new:
+                sc += ', sum(case when %s then 1 else 0 end)' % ' or '.join('%s(%s, ?)' % (fn, x) for x in (self.S_TITLE,) + self.S_REST)
+                sp += [wd] * (1 + len(self.S_REST))
+                tc_ += ', sum(case when %s then 1 else 0 end)' % ' or '.join('%s(%s, ?)' % (fn, x) for x in (self.T_TITLE,) + self.T_REST)
+                tp += [wd] * (1 + len(self.T_REST))
+            a = self.cat('select count(*) as n%s from %s' % (sc, self.S_FROM), sp)[0]
+            b = self.cat('select count(*) as n%s from %s where %s' % (tc_, self.T_FROM, self.T_DOCS), tp)[0]
+            self.n_docs = a['n'] + b['n']
+            va, vb = list(a.values())[1:], list(b.values())[1:]
+            for w, x, y in zip(new, va, vb):
+                self.df_cache[(w[1], w[2])] = int(x or 0) + int(y or 0)
+        n = self.n_docs or 1
+        return [(math.log(1 + n / self.df_cache[(w[1], w[2])]) if self.df_cache[(w[1], w[2])] else 1.0) * (NUMBER_WEIGHT if w[0].isdigit() and not YEAR_RE.fullmatch(w[0]) else 1.0) for w in qw]
+
     def find_data(self, query='', organization='', period='', kind='', include_unchecked=False, limit=10, lang='ro'):
         self._hay()
         if not 1 <= limit <= 30:
@@ -884,18 +991,14 @@ class Api:
         if kind and kind not in KINDS:
             raise Refusal('bad_argument', 'kind must be one of %s' % ', '.join(KINDS), ('omit kind, or use one of the listed values', 'omite kind sau folosește una din valorile listate'))
         qw = query_words(query)
-        words = [(p, fn) for _, p, fn in qw]
+        weights = self.word_weights(qw) if qw else []
         tiers = ('A', 'B') if include_unchecked else ('A',)
         period = (period or '').strip()
         org_rx = '(^| )%s( |$)' % re.escape(strip_text(organization).strip())      # an acronym of the organization (P12b3)
         # --- series
-        score_t, score_p = '0', []
-        for wd, fn in words:
-            score_t += (" + case when %s(strip_accents(lower(s.title || ' ' || coalesce(s.org_title, '') || ' ' || coalesce(ox.alias, ''))), ?) then 2 when %s(strip_accents(lower(s.signature)), ?) then 1"
-                        " when %s(coalesce(sh.hay, ''), ?) then 1 else 0 end" % (fn, fn, fn))
-            score_p += [wd, wd, wd]
+        score_t, score_p = self.score_sql(self.S_TITLE, self.S_REST, qw, weights)
         w, p = ['st.a >= 0.8' if not include_unchecked else 'st.ab >= 0.8'], []
-        if words:
+        if qw:
             w.append('(%s) > 0' % score_t)
             p += score_p
         if organization:
@@ -904,14 +1007,14 @@ class Api:
         if kind:
             w.append('st.kind = ?')
             p.append(kind)
-        if period:
-            w.append('left(s.first_period, ?) <= ? and left(s.last_period, ?) >= ?')
-            p += [len(period), period, len(period), period]
         ser = self.cat("with st as (select m.series_id, avg((tc.tier = 'A')::int) as a, avg((tc.tier in ('A', 'B'))::int) as ab, mode(tc.kind) as kind, sum(t.data_rows) as nrows "
                        "from en.series_members m left join en.table_class tc on tc.table_id = m.table_id join cat.tables t on t.table_id = m.table_id "
                        "where m.duplicate_of is null group by 1) "
-                       "select s.*, st.a, st.ab, st.kind, st.nrows, " + score_t + " as score from en.series s join st on st.series_id = s.series_id left join serieshay sh on sh.series_id = s.series_id left join orgx ox on ox.org_title = s.org_title where " + ' and '.join(w) +
+                       "select s.*, st.a, st.ab, st.kind, st.nrows, " + score_t + " as score from " + self.S_FROM + " join st on st.series_id = s.series_id where " + ' and '.join(w) +
                        " order by score desc, s.members desc, s.series_id", score_p + p)
+        if period:      # a month finds the quarter and the year that hold it (P12b4)
+            ser = [s for s in ser if period_in(s['first_period'], '', period) and period_in(s['last_period'], period, '')] if period_months(period) else \
+                  [s for s in ser if (s['first_period'] or '')[:len(period)] <= period <= (s['last_period'] or '')[:len(period)]]
         cards = []
         for s in ser:
             tier = 'A' if s['a'] >= 0.8 else 'B'
@@ -924,20 +1027,16 @@ class Api:
                 cav.append(tr(lang, '%d periods are a weak guess' % s['weak_members'], '%d perioade sunt estimate slab' % s['weak_members']))
             cards.append({'id': s['series_id'], 'type': 'series', 'title': s['title'], 'organization': s['org_title'],
                           'period_from': s['first_period'], 'period_to': s['last_period'], 'files': s['members'], 'rows': s['nrows'],
-                          'columns': len(s['column_names']), 'kind': s['kind'], 'tier': tier, 'column_names': s['column_names'][:8], 'caveats': cav, '_score': s['score'], '_size': s['members'],
+                          'columns': len(s['column_names']), 'kind': s['kind'], 'tier': tier, **({'register': True} if s['series_id'] in self.registers else {}), 'column_names': s['column_names'][:8], 'caveats': cav, '_score': s['score'], '_size': s['members'],
                           '_text': strip_text(s['title'] + ' ' + ' '.join(s['column_names'])), '_title': s['title'], '_cols': s['column_names']})
         in_series = {c['id'] for c in cards}
         # --- single tables (those that belong to a matching series are left out)
-        score_t, score_p = '0', []
-        for wd, fn in words:
-            score_t += (" + case when %s(strip_accents(lower(coalesce(d.title,'') || ' ' || coalesce(t.sheet_name,'') || ' ' || coalesce(d.org_title,'') || ' ' || coalesce(ox.alias, ''))), ?) then 2"
-                        " when %s(coalesce(h.hay, ''), ?) then 1 when %s(coalesce(fh.hay, ''), ?) then 1 else 0 end" % (fn, fn, fn))
-            score_p += [wd, wd, wd]
+        score_t, score_p = self.score_sql(self.T_TITLE, self.T_REST, qw, weights)
         w, p = ['tc.tier in (%s)' % ','.join('?' * len(tiers))], list(tiers)
-        w.append("tc.kind in ('data', 'lookup')" if not kind else 'tc.kind = ?')
+        w.append("tc.kind in ('data', 'lookup')" if not kind and not include_unchecked else 'tc.kind = ?' if kind else "tc.kind in ('data', 'lookup', 'text', 'layout')")      # tier B on request shows layout and text tables too (P12b4)
         if kind:
             p.append(kind)
-        if words:
+        if qw:
             w.append('(%s) > 0' % score_t)
             p += score_p
         if organization:
@@ -950,9 +1049,7 @@ class Api:
             w.append('(sm.series_id is null or sm.series_id not in (%s))' % ','.join('?' * len(in_series)))
             p += sorted(in_series)
         rows = self.cat("select t.table_id, t.data_rows, t.columns, t.confidence, t.sheet_name, t.sheet_index, t.table_index, d.title as ds_title, d.org_title, tc.kind, tc.tier, sm.series_id, h.hay as colhay, "
-                        + score_t + " as score from cat.tables t join cat.resources r on r.resource_id = t.resource_id left join ds d on d.id = r.package_id "
-                        "join en.table_class tc on tc.table_id = t.table_id left join orgx ox on ox.org_title = d.org_title left join colhay h on h.table_id = t.table_id left join filehay fh on fh.table_id = t.table_id left join en.series_members sm on sm.table_id = t.table_id "
-                        "where " + ' and '.join(w) + " order by score desc, t.confidence desc, t.table_id limit ?", score_p + p + [limit])
+                        + score_t + " as score from " + self.T_FROM + " where " + ' and '.join(w) + " order by score desc, t.confidence desc, t.table_id limit ?", score_p + p + [limit])
         ids = [r['table_id'] for r in rows]
         names = {}
         if ids:
@@ -974,9 +1071,16 @@ class Api:
         cards.sort(key=lambda c: (-c['_score'], c['type'] != 'series', -c['_size']))      # a better match first; at equal score a series before a table
         cards = cards[:limit]
         self.add_context(cards)
-        best = (0, [])                                       # share of the content words of the query in the title, the context or the organization (P12b3)
+        best = (0, [])                                       # share of the content words of the query in the title, the context, the organization, a column name or a cell value (P12b3, P12b4)
+        vals = {}
+        if cards:
+            ids = [c['id'] for c in cards]
+            for r in self.cat('select series_id as id, hay from valser where series_id in (%s) union all select table_id, hay from valtab where table_id in (%s)' % (','.join('?' * len(ids)), ','.join('?' * len(ids))), ids + ids):
+                vals[r['id']] = r['hay']
+        card_text = {}
         for c in cards:
-            text = strip_text(c['_title'] + ' ' + (c.get('context') or '') + ' ' + (c['organization'] or '')) + ' ' + self.alias.get(c['organization'], '')
+            text = strip_text(c['_title'] + ' ' + (c.get('context') or '') + ' ' + (c['organization'] or '')) + ' ' + self.alias.get(c['organization'], '') + ' ' + c['_text'] + ' ' + (vals.get(c['id']) or '')
+            card_text[c['id']] = text
             found = [w[0] for w in qw if word_in(w, text)]
             share = len(found) / len(qw) if qw else 1.0
             c['match'] = 'good' if share >= MATCH_GOOD else 'weak' if found else 'none'
@@ -985,12 +1089,22 @@ class Api:
         if qw:
             self.add_matching_files(cards, qw)
         found = best[1] if cards else []
-        keep = ('id', 'type', 'title', 'subtitle', 'organization', 'period_from', 'period_to', 'files', 'rows', 'match', 'tier', 'matching_files')      # a short card (P12b3)
+        keep = ('id', 'type', 'title', 'subtitle', 'organization', 'period_from', 'period_to', 'files', 'rows', 'match', 'tier', 'matching_files', 'register', 'differs')      # a short card (P12b3, P12b4)
         cards = [dict({k: c[k] for k in keep if k in c}, column_names=c['column_names'][:5]) for c in cards]
         match = 'none' if not cards else 'good' if not qw else max((c['match'] for c in cards), key=('none', 'weak', 'good').index)
+        rare = [(self.df_cache[(w[1], w[2])], -len(w[0]), w) for w in qw if not w[0].isdigit()]      # the rarest content word of the query (P12b4)
+        coverage, rarest = 'found', None
+        if rare:
+            rarest = min(rare, key=lambda x: x[:2])[2]
+            if not any(word_in(rarest, t) for t in card_text.values()):
+                coverage = 'absent'
         out = {'cards': cards, 'count': len(cards), 'tiers_shown': list(tiers), 'match': match,
                'words_found': found, 'words_missing': [w[0] for w in qw if w[0] not in found],
                'note': tr(lang, 'Series come first. Call describe with an id for the columns and the context. A card shows 5 column names.', 'Seriile vin primele. Apelează describe cu un id pentru coloane și context. Un card arată 5 nume de coloane.')}
+        out['coverage'] = coverage
+        if coverage == 'absent':
+            out['coverage_note'] = tr(lang, 'No card has the word "%s", the rarest content word of your query. The topic may not be on data.gov.ro, or the word is in another language or form: search again with its Romanian form or a synonym; if that finds nothing too, say that the data is not on data.gov.ro, and do not use a card that only looks close.' % rarest[0],
+                                      'Niciun card nu are cuvântul „%s”, cel mai rar cuvânt de conținut din interogare. Subiectul poate lipsi de pe data.gov.ro sau cuvântul este în altă limbă ori formă: caută din nou cu forma românească sau cu un sinonim; dacă nici așa nu găsești, spune că datele nu sunt pe data.gov.ro și nu folosi un card care doar seamănă.' % rarest[0])
         if match != 'good':
             out['match_note'] = tr(lang, 'Under 60% of your content words are in a title, a context or an organization (see words_missing). The data may not be on data.gov.ro. Read the context of a card with describe before you use it.',
                                    'Sub 60% din cuvintele tale de conținut sunt într-un titlu, un context sau o organizație (vezi words_missing). Datele pot lipsi de pe data.gov.ro. Citește contextul unui card cu describe înainte să-l folosești.')
@@ -1083,6 +1197,14 @@ class Api:
                 c['subtitle'] = '; '.join(subs[:2])[:160] or None
                 if others:
                     c['same_title_as'] = [o['id'] for o in others]
+                    d = []                      # `differs` (P12b4): the file name, the period range and the first 3 column names that the others lack
+                    if c['_parts']['file']:
+                        d.append('file: %s' % c['_parts']['file'][:50])
+                    if c['type'] == 'series':
+                        d.append('%s files, %s to %s' % (c.get('files', 1), c.get('period_from') or '?', c.get('period_to') or '?'))
+                    if mine:
+                        d.append('columns: ' + ', '.join(mine[:3]))
+                    c['differs'] = '; '.join(d)[:200] or 'id %s' % c['id']
         for c in cards:
             del c['_parts']
 
@@ -1260,7 +1382,7 @@ class Api:
             c['unit'] = self.unit_of(c, cx, lang)[0]
             columns.append({'name': n, 'type': ty, 'unit': c['unit']})
         return {'id': tg['id'], 'type': tg['type'], 'title': tg['title'], 'organization': tg['org'], 'sql_view': tg['view'], 'kind': tg['kind'], 'tier': tg['tier'], 'rows': rows,
-                'columns': columns, 'detail': 'columns', 'caveats': self.caveats(tg, lang), 'citation': self.cite(tg, lang),
+                **({'register': True} if tg['type'] == 'series' and tg['id'] in self.registers else {}), 'columns': columns, 'detail': 'columns', 'caveats': self.caveats(tg, lang), 'citation': self.cite(tg, lang),
                 'note': tr(lang, 'Short form. Call describe with detail="full" for sample rows, examples, periods and context.', 'Formă scurtă. Apelează describe cu detail="full" pentru rânduri-eșantion, exemple, perioade și context.')}
 
     def describe(self, id, lang='ro', detail='full'):
@@ -1331,6 +1453,9 @@ class Api:
                                               'note': tr(lang, 'same_file: tables of one file, all kept. overlap: files with the same rows, query uses the newest. separate: files with other rows (other lists), all kept; the column table_id names the file.',
                                                          'same_file: tabele ale aceluiași fișier, toate păstrate. overlap: fișiere cu aceleași rânduri, query folosește cel mai nou. separate: fișiere cu alte rânduri (alte liste), toate păstrate; coloana table_id numește fișierul.')}
         out['columns'] = columns
+        if tg['type'] == 'series' and tg['id'] in self.registers:
+            out['register'] = True
+            out['register_note'] = self.register_note(tg, lang, next((m for m in tg['members'] if m['table_id'] == self.register_file(tg)), None))
         out['sample_rows'] = [[self.clip(v) for v in r] for r in sample[:5]]
         out['sample_columns'] = names
         out['totals_rows'] = tr(lang, 'Rows marked as totals are left out of the sample rows and of the examples; query excludes them by default.',
@@ -1360,13 +1485,32 @@ class Api:
             return None, None, tr(lang, 'the source gives no unit', 'unitatea nu este dată în sursă')
         return None, None, None
 
+    def register_file(self, tg):
+        """The table id of the newest file of a register series (a full list at each date), else None (P12b4)."""
+        if tg['type'] != 'series' or tg['id'] not in self.registers:
+            return None
+        return self.latest_member([tg['id']]).get(tg['id'])
+
+    def register_note(self, tg, lang, newest):
+        per = (newest or {}).get('period') or '?'
+        return tr(lang, 'This series is a register: each file is a full list at its date, and the files share most rows. With no period, the answer uses the newest file only (period %s, file %s). '
+                        'Set period_from and period_to to read other dates, or members="all" to read every file (rows repeat).' % (per, (newest or {}).get('table_id')),
+                  'Seria este un registru: fiecare fișier este o listă completă la data lui, iar fișierele au multe rânduri comune. Fără perioadă, răspunsul folosește numai cel mai nou fișier (perioada %s, fișierul %s). '
+                  'Dă period_from și period_to pentru alte date sau members="all" pentru toate fișierele (rândurile se repetă).' % (per, (newest or {}).get('table_id')))
+
     def mcp_values(self, id, column, q='', limit=50, lang='ro'):
         tg = self.target(id)
         self.need_col(tg, column)
         if not 1 <= limit <= 200:
             raise Refusal('bad_argument', 'limit must be 1..200', ('use a limit from 1 to 200', 'folosește o limită de la 1 la 200'))
         extra = 'not coalesce("_total", false)' if tg['has_total'] else None
+        reg_file = self.register_file(tg)
+        if reg_file:
+            extra = (extra + ' and ' if extra else '') + "table_id = '%s'" % reg_file.replace("'", "''")
         out = self._values(tg['view'], dict(tg['cols'])[column], column, q or None, limit, extra)
+        if reg_file:
+            out['register'] = True
+            out['register_note'] = self.register_note(tg, lang, next((m for m in tg['members'] if m['table_id'] == reg_file), None))
         out['values'] = [{'value': self.clip(v['value']), 'count': v['count']} for v in out['values']]
         if tg['has_total']:       # values that occur in totals rows only (P12b3): a category such as "Total ..." in a long-format table
             col = qid(column)
@@ -1387,7 +1531,7 @@ class Api:
                     'source': self.source_block(tg), 'citation': self.cite(tg, lang)})
         return out
 
-    def mcp_query(self, id, filters=None, period_from='', period_to='', group_by=None, aggregates=None, sort=None, limit=50, totals='exclude', columns=None, members='default', lang='ro', file=''):
+    def mcp_query(self, id, filters=None, period_from='', period_to='', group_by=None, aggregates=None, sort=None, limit=50, totals='exclude', columns=None, members='default', lang='ro', file='', having=None):
         tg = self.target(id)
         cols = dict(tg['cols'])
         if totals not in ('exclude', 'include', 'only'):
@@ -1418,30 +1562,38 @@ class Api:
             self.need_col(tg, col)
             if op not in sqlop and op not in ('contains', 'in'):
                 raise Refusal('unknown_op', 'unknown op %r' % str(op)[:30], ('use one of: eq ne contains gt ge lt le in', 'folosește una din: eq ne contains gt ge lt le in'))
+            text = cols[col] == 'VARCHAR'          # a text column compares folded: case, accents and the space at the ends do not count (P12b4)
+            fc = 'trim(strip_accents(lower(%s)))' % qid(col)
+            n0, p0 = len(w), len(p)
             if op == 'contains':
                 w.append('contains(strip_accents(lower(cast(%s as varchar))), strip_accents(lower(?)))' % qid(col))
                 p.append(str(val))
             elif op == 'in':
                 if not isinstance(val, list) or not val:
                     raise Refusal('bad_value', 'op "in" needs a non-empty list as value', ('for example {"column": "judet", "op": "in", "value": ["Cluj", "Iași"]}', 'de exemplu {"column": "judet", "op": "in", "value": ["Cluj", "Iași"]}'))
-                w.append('%s in (%s)' % (qid(col), ','.join('?' * len(val))))
-                p += [conv(col, x) for x in val]
+                w.append('%s in (%s)' % (fc if text else qid(col), ','.join('?' * len(val))))
+                p += [fold(x) if text else conv(col, x) for x in val]
             else:
-                w.append('%s %s ?' % (qid(col), sqlop[op]))
-                p.append(conv(col, val))
+                w.append('%s %s ?' % (fc if text else qid(col), sqlop[op]))
+                p.append(fold(val) if text else conv(col, val))
             applied.append({'column': col, 'op': op, 'value': val})
+            if text and op in ('eq', 'in', 'contains'):
+                raw = self.run('select distinct %s from %s where %s limit 11' % (qid(col), tg['view'], w[n0]), p[p0:], 10)[1]
+                applied[-1]['matched_values'] = [self.clip(r[0]) for r in raw]
         if period_from or period_to:
             if tg['type'] != 'series':
                 raise Refusal('no_period', 'a table has no period column', ('use filters on a date column, or query a series', 'folosește filtre pe o coloană de dată sau interoghează o serie'))
-            for bound, op, name in ((period_from, '>=', 'period_from'), (period_to, '<=', 'period_to')):
+            for bound, op in ((period_from, 'ge'), (period_to, 'le')):
                 if bound:
-                    w.append('left(period, %d) %s ?' % (len(str(bound)), op))
-                    p.append(str(bound))
-                    applied.append({'column': 'period', 'op': 'ge' if op == '>=' else 'le', 'value': str(bound)})
+                    applied.append({'column': 'period', 'op': op, 'value': str(bound)})
+            pers = sorted({m['period'] for m in tg['members'] if m['period'] and not m['duplicate_of'] and period_in(m['period'], str(period_from or ''), str(period_to or ''))})      # a month matches its quarter and its year (P12b4)
+            w.append('period in (%s)' % ','.join('?' * len(pers)) if pers else 'false')
+            p += pers
         left, separate = [], 0
         if members not in ('default', 'all'):
             raise Refusal('bad_argument', 'members must be default or all', ('use members="default" (the newest file where files of one period overlap) or "all"', 'folosește members="default" (cel mai nou fișier când fișierele aceleiași perioade se suprapun) sau "all"'))
-        one_file = None
+        one_file, cav_reg = None, None
+        reg_file = self.register_file(tg) if (members == 'default' and not file and not period_from and not period_to) else None      # a register without a period: the newest file (P12b4)
         if file:
             if tg['type'] != 'series':
                 raise Refusal('bad_argument', 'file is for a series', ('give the table id of a member file of a series; for a table, use no file', 'dă id-ul de tabel al unui fișier din serie; pentru un tabel nu folosi file'))
@@ -1451,9 +1603,14 @@ class Api:
             w.append('table_id = ?')
             p.append(one_file['table_id'])
             applied.append({'column': 'table_id', 'op': 'eq', 'value': one_file['table_id']})
+        elif reg_file:
+            newest = next((m for m in tg['members'] if m['table_id'] == reg_file), None)
+            w.append('table_id = ?')
+            p.append(reg_file)
+            cav_reg = self.register_note(tg, lang, newest)
         elif tg['type'] == 'series' and tg['series']['dup_periods']:
             lo, hi = str(period_from or ''), str(period_to or '')
-            in_range = lambda per: per[:len(lo)] >= lo and (not hi or per[:len(hi)] <= hi)
+            in_range = lambda per: period_in(per, lo, hi)
             groups = [g for g in self.period_groups(tg['id']) if in_range(g['period'])]
             left = [f['table_id'] for g in groups if g['cause'] == 'overlap' for f in g['files'] if not f['kept']]
             separate = sum(1 for g in groups if g['cause'] == 'separate')
@@ -1466,8 +1623,8 @@ class Api:
         aggs, alias = [], []
         for a in aggregates or []:
             fn, col = (a.get('fn') or '').lower(), a.get('column') or '*'
-            if fn not in ('count', 'sum', 'avg', 'min', 'max'):
-                raise Refusal('unknown_function', 'unknown function %r' % fn[:30], ('use one of: count sum avg min max', 'folosește una din: count sum avg min max'))
+            if fn not in ('count', 'count_distinct', 'sum', 'avg', 'min', 'max'):
+                raise Refusal('unknown_function', 'unknown function %r' % fn[:30], ('use one of: count count_distinct sum avg min max', 'folosește una din: count count_distinct sum avg min max'))
             if col == '*' and fn != 'count':
                 raise Refusal('bad_argument', '%s needs a column' % fn, ('name the column to %s' % fn, 'numește coloana pentru %s' % fn))
             if col != '*':
@@ -1482,10 +1639,36 @@ class Api:
             while name in alias or name in cols:
                 name += '_'
             alias.append(name)
-            aggs.append('%s(%s) as %s' % (fn, '*' if col == '*' else qid(col), qid(name)))
+            aggs.append(('count(distinct %s)' % qid(col) if fn == 'count_distinct' else '%s(%s)' % (fn, '*' if col == '*' else qid(col))) + ' as %s' % qid(name))
         if gb and not aggs:
             aggs, alias = ['count(*) as "count"'], ['count']
         agg_mode = bool(aggs)
+        hv, hp = [], []                # having: filters on the names of the aggregates and the group columns (P12b4)
+        if having:
+            if not agg_mode:
+                raise Refusal('bad_argument', 'having needs aggregates or group_by', ('add aggregates, for example [{"fn": "count"}], or use filters', 'adaugă agregate, de exemplu [{"fn": "count"}], sau folosește filters'))
+            known = set(alias) | set(gb)
+            for f in having:
+                if not isinstance(f, dict) or 'column' not in f:
+                    raise Refusal('bad_argument', 'a having filter is an object with column, op and value', ('for example {"column": "count", "op": "gt", "value": 1}', 'de exemplu {"column": "count", "op": "gt", "value": 1}'))
+                hc, op, val = f['column'], f.get('op', 'eq'), f.get('value')
+                if hc not in known:
+                    raise Refusal('unknown_column', 'having names %r, which is no aggregate or group column' % str(hc)[:60], ('use one of: %s' % ', '.join(sorted(known)), 'folosește una din: %s' % ', '.join(sorted(known))))
+                if op not in sqlop and op != 'in':
+                    raise Refusal('unknown_op', 'unknown op %r in having' % str(op)[:30], ('use one of: eq ne gt ge lt le in', 'folosește una din: eq ne gt ge lt le in'))
+                num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else (conv(hc, v) if hc in cols else float(v))
+                try:
+                    if op == 'in':
+                        if not isinstance(val, list) or not val:
+                            raise ValueError
+                        hv.append('%s in (%s)' % (qid(hc), ','.join('?' * len(val))))
+                        hp += [num(x) for x in val]
+                    else:
+                        hv.append('%s %s ?' % (qid(hc), sqlop[op]))
+                        hp.append(num(val))
+                except (ValueError, TypeError):
+                    raise Refusal('bad_value', 'bad value for having on %s' % hc, ('give a number (or a list for "in")', 'dă un număr (sau o listă pentru „in”)'))
+                applied.append({'column': hc, 'op': op, 'value': val, 'having': True})
         if not agg_mode and columns:
             for c in columns:
                 self.need_col(tg, c)
@@ -1497,7 +1680,7 @@ class Api:
         where = ' where ' + ' and '.join(w + ([tclause] if tclause else [])) if w or tclause else ''
         if agg_mode:
             select = ', '.join([qid(g) for g in gb] + aggs)
-            tail = (' group by ' + ', '.join(qid(g) for g in gb)) if gb else ''
+            tail = ((' group by ' + ', '.join(qid(g) for g in gb)) if gb else '') + ((' having ' + ' and '.join(hv)) if hv else '')
         else:
             sel = columns or [c for c, _ in tg['cols'] if not (c == '_total' and totals == 'exclude')]
             select, tail = ', '.join(qid(c) for c in sel), ''
@@ -1519,25 +1702,29 @@ class Api:
             order = [qid(alias[0]) + ' desc'] + [qid(g) for g in gb]
         orderby = ' order by ' + ', '.join(order) if order else ''
         base = 'select %s from %s%s%s' % (select, tg['view'], where, tail)
-        names, rows, trunc = self.run(base + orderby + ' limit %d' % (limit + 1), p, limit)
+        names, rows, trunc = self.run(base + orderby + ' limit %d' % (limit + 1), p + hp, limit)
         if agg_mode and not gb:
             count = 1
         elif agg_mode:
-            count = self.run('select count(*) from (%s)' % base, p)[1][0][0]
+            count = self.run('select count(*) from (%s)' % base, p + hp)[1][0][0]
         else:
             count = self.run('select count(*) from %s%s' % (tg['view'], where), p)[1][0][0]
         cav = self.caveats(tg, lang)
         src_members = None
         if one_file:
             src_members = [one_file]
+        elif reg_file:
+            src_members = [m for m in tg['members'] if m['table_id'] == reg_file]
         elif tg['type'] == 'series' and (period_from or period_to):
-            lo, hi = str(period_from or ''), str(period_to or '￿')
-            src_members = [m for m in tg['members'] if m['period'] and not m['duplicate_of'] and m['period'][:len(lo)] >= lo and (not period_to or m['period'][:len(hi)] <= hi)]
+            src_members = [m for m in tg['members'] if not m['duplicate_of'] and period_in(m['period'], str(period_from or ''), str(period_to or ''))]
         if left and members == 'default':
             src_members = [m for m in (src_members if src_members is not None else tg['members']) if m['table_id'] not in set(left)]
         out = {'id': tg['id'], 'columns': names, 'rows': [[self.clip(v) for v in r] for r in rows], 'row_count': count, 'truncated': trunc,
                'filters_applied': applied, 'group_by': gb, 'totals': totals}
-        if tg['type'] == 'series' and tg['series']['dup_periods'] and not one_file:
+        if cav_reg:
+            cav.insert(0, cav_reg)
+            out['register'] = True
+        if tg['type'] == 'series' and tg['series']['dup_periods'] and not one_file and not reg_file:
             out['members'] = members
             out['files_left_out'] = len(left) if members == 'default' else 0
             if left and members == 'default':
@@ -1647,7 +1834,7 @@ MCP_INSTRUCTIONS = (
     '1. find_data: search series (one table over many months) and tables; each card has an id. '
     '2. describe: columns, types, sample rows, caveats. '
     '3. column_values: the exact values of a column, for a filter. '
-    '4. query: filters, period range, group_by, aggregates (count sum avg min max), sort. '
+    '4. query: filters, period range, group_by, aggregates (count count_distinct sum avg min max), having, sort. '
     'Rows marked as totals stay out of a query unless you set totals="include". '
     'find_data shows tier A only (checked tables); set include_unchecked to see tier B, and read its caveats. '
     'A refusal has a code, a reason and a hint: follow the hint, and do not work around it with run_sql. '
@@ -1655,6 +1842,7 @@ MCP_INSTRUCTIONS = (
     'Cards with one title have a subtitle: read it, call describe for the context, then pick one. '
     'A series card lists matching_files: pass one table id as file to query to read that file only. '
     'If query finds only totals rows, it says so: set totals="include". '
+    'register: true is a list at each date: with no period, query reads the newest file. '
     'In a series, query uses the newest file where several files of one period overlap (members="all" keeps all). '
     'Cite each number you give: copy the "citation" sentence of the answer. Set lang to "en" for an English sentence. '
     'run_sql is the expert fallback: it includes the totals rows and needs your own care.')
@@ -1713,12 +1901,13 @@ def build_mcp(api, allowed_hosts):
     @fm.tool()
     async def query(id: str, filters: list[dict[str, Any]] | None = None, period_from: str = '', period_to: str = '', group_by: list[str] | None = None,
                     aggregates: list[dict[str, str]] | None = None, sort: str = '', limit: int = 50, totals: str = 'exclude', columns: list[str] | None = None,
-                    members: str = 'default', lang: str = 'ro', file: str = ''):
-        """Structured query on one series or table. filters: [{"column": c, "op": op, "value": v}], op is eq ne contains gt ge lt le in (in takes a list).
-        period_from, period_to: for a series, as 2025 or 2025-03. group_by: column names. aggregates: [{"fn": "sum", "column": c}], fn is count sum avg min max (count needs no column);
+                    members: str = 'default', lang: str = 'ro', file: str = '', having: list[dict[str, Any]] | None = None):
+        """Structured query on one series or table. filters: [{"column": c, "op": op, "value": v}], op is eq ne contains gt ge lt le in (in takes a list). On a text column eq, in and contains ignore case, accents and the space at the ends; the answer lists the matched_values.
+        period_from, period_to: for a series, as 2025 or 2025-03. group_by: column names. aggregates: [{"fn": "sum", "column": c}], fn is count count_distinct sum avg min max (count needs no column; count_distinct counts the distinct values of a column, name count_distinct_<column>);
+        having: [{"column": aggregate name or group column, "op": eq ne gt ge lt le in, "value": v}], a filter on the result of the aggregates;
         sum and avg refuse text columns. sort: "col" or "-col", comma separated; in a grouped query use a group column or an aggregate name such as sum_col.
         totals: exclude (default), include or only. columns: the columns of a plain row listing. members: for a series, default keeps the newest file where several files of one period overlap, all keeps every file. file: for a series, the table id of one member file (from matching_files of find_data); the query then reads that file only. At most 200 rows. The answer has the row count, the filters as applied, caveats, source and citation."""
-        return await call(lang, api.mcp_query, id, filters, period_from, period_to, group_by, aggregates, sort, limit, totals, columns, members, lang, file)
+        return await call(lang, api.mcp_query, id, filters, period_from, period_to, group_by, aggregates, sort, limit, totals, columns, members, lang, file, having)
 
     @fm.tool()
     async def run_sql(sql: str, lang: str = 'ro'):
@@ -1757,9 +1946,9 @@ class SqlBody(BaseModel):
     sql: str
 
 
-def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB'):
+def create_app(parsed, catalog, allowed_hosts=(), debug=False, rate_limit=MCP_CALLS_PER_MINUTE, global_rate_limit=MCP_GLOBAL_CALLS_PER_MINUTE, memory_limit='1GB', catalog_memory_limit='512MB'):
     import contextlib
-    api = Api(parsed, catalog, debug, rate_limit, global_rate_limit, memory_limit)
+    api = Api(parsed, catalog, debug, rate_limit, global_rate_limit, memory_limit, catalog_memory_limit)
     fm = build_mcp(api, allowed_hosts)
     sub = fm.streamable_http_app()          # creates fm.session_manager
 
@@ -1975,10 +2164,11 @@ def main(argv=None):
     ap.add_argument('--rate-limit', type=int, default=MCP_CALLS_PER_MINUTE, help='MCP calls, and /sql and row requests, per minute for each client (default %(default)s)')
     ap.add_argument('--global-rate-limit', type=int, default=MCP_GLOBAL_CALLS_PER_MINUTE, help='MCP calls per minute for all clients (default %(default)s)')
     ap.add_argument('--memory-limit', default='1GB', help='DuckDB memory limit of the SQL connection (default %(default)s)')
+    ap.add_argument('--catalog-memory-limit', default='512MB', help='DuckDB memory limit of the catalog and search connection (default %(default)s)')
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO, format='%(asctime)s %(message)s')
     import uvicorn
-    app = create_app(a.parsed, a.catalog, allowed_hosts=a.allowed_host, debug=a.debug, rate_limit=a.rate_limit, global_rate_limit=a.global_rate_limit, memory_limit=a.memory_limit)
+    app = create_app(a.parsed, a.catalog, allowed_hosts=a.allowed_host, debug=a.debug, rate_limit=a.rate_limit, global_rate_limit=a.global_rate_limit, memory_limit=a.memory_limit, catalog_memory_limit=a.catalog_memory_limit)
     kw = {'proxy_headers': True, 'forwarded_allow_ips': '127.0.0.1'} if a.proxy_headers else {}
     uvicorn.run(app, host=a.host, port=a.port, log_level='debug' if a.debug else 'info', **kw)
 

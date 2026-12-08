@@ -71,6 +71,26 @@ Every answer carries the source URLs, the licence and a citation sentence.
 | `find_data`, `query` | `organization` | The organization slug, a part of its title, or an acronym (initials without small words, or a name in brackets). |
 | all | `retry_after_seconds` | Set on the `rate_limited` refusal. `api.py --rate-limit N` sets the limit. The counter is one for all clients (backlog item). |
 
+### Additions of P12b4 (2026-12-08)
+
+| Tool | Argument or field | Meaning |
+|---|---|---|
+| `find_data` | search texts | The search also reads the cell values of small text columns (100 distinct values or fewer; the brief said 50, but the key column of the q06 table has 67) from `valhay.duckdb` (`tools/build-value-index.py`). A word found there counts 1, as a column name does. |
+| `find_data` | word weights | Each query word weighs `ln(1 + N / df)`: N is the number of cards (series and single tables), df the number of cards with the word. A year (19xx or 20xx) keeps this weight; another number weighs a quarter of it. A word in the title part of a card counts double. A common word weighs less than a rare one. |
+| `find_data` | `match` | A word counts as found when it is in the title, the context, the organization, a column name or a cell value of the card. (Before: no column name.) |
+| `find_data` | `coverage`, `coverage_note` | `absent` when no returned card has the rarest content word of the query (a number is not a content word); else `found`. The note says that the topic may not be on data.gov.ro. |
+| `find_data`, `describe` | `register` | `true` for a series that is a register: a list at each date. Computed offline by `tools/build-value-index.py` (table `registers`). A pair of consecutive files counts when both have a day or month period (a year, quarter or half year names a reporting period), when the columns with values in both files are 60% or more of the columns of the smaller file and include every numeric column of both, and when the rows overlap by 50% or more of the smaller file (row-number columns left out). A series is a register when 60% or more of its pairs count, and it has 3 files or more. Wave 2: 279 of 1,483 series checked. |
+| `find_data` | `differs` | A card with the same title as another card: the file name, the period range and the first 3 column names that the others lack. |
+| `find_data`, `query` | `period` | A month (`2024-05`) matches a quarter (`2024-Q2`), a half year (`2024-S1`) and a year (`2024`) that hold it. A period of a series member covers months; a range matches a member that overlaps it. |
+| `query` | text filters | `eq`, `ne`, `in` and `contains` on a text column compare folded values (lower case, no accents, no space at the ends). `filters_applied` lists up to 10 `matched_values` (raw) for `eq`, `in` and `contains`. |
+| `query` | `count_distinct` | Aggregate function: the number of distinct values of a column. Name: `count_distinct_<column>`. |
+| `query` | `having` | A list of filters on aggregate names and group columns (`eq ne gt ge lt le in`). It needs aggregates or `group_by`. |
+| `query`, `column_values` | register | A register without a period, a `file` or `members="all"`: reads the newest file only. A caveat (`register_note`) names the period and the file. |
+
+`--catalog-memory-limit` (default 512MB) bounds the DuckDB connection of the catalog and the search texts; `--memory-limit` bounds the SQL connection.
+
+Without `valhay.duckdb` the search has no cell values and no series is a register. The file is a new input of the bundle (`tools/build-bundle.py` copies it).
+
 ## Measure: a question set (P12b)
 
 About 40 real questions with checked answers (for example "rural schools in Cluj", "unemployment rate in Dolj, February 2026", "top buyers, Q2 2024"). Run them through an assistant on each release; report the share answered right. Claude Code agents run them on session tokens; no paid API.

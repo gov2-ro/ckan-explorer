@@ -22,7 +22,7 @@ Never run `api.py` with `--proxy-headers` on a port that is open to the internet
 - MCP: 60 calls per minute for each client, 300 for all clients (`--rate-limit`, `--global-rate-limit`).
 - REST: 60 requests per minute for each client on `/v1/sql` and the row endpoints.
 - `/v1/sql` and the MCP tool `run_sql` run one statement at a time. A second one waits 5 s, then gets 429.
-- DuckDB: `--memory-limit 700MB` for the SQL connection. The service: `MemoryMax=1500M`.
+- DuckDB: `--memory-limit 700MB` for the SQL connection and `--catalog-memory-limit 512MB` for the catalog and search connection. The service: `MemoryMax=1500M`.
 
 ## First-time setup (as root on the VPS, owner present)
 

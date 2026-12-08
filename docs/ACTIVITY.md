@@ -1,5 +1,57 @@
 # Activity
 
+## 2026-12-08 — Opus review of P12b4 (MCP round 4)
+
+**Done**
+- **Accepted after one review round.** 66 of 66 API tests and 4 of 4 key tests pass (run again by Opus). No process of the builder is left.
+- **Review round 1 found three gaps; the builder fixed them:**
+  - **False registers.** Of 10 random registers (first rule, 884), about 4 were time series of values: "Echilibrare bugete locale" 2007-2014 (4af5697ede, 9077eb3d38) and "Indicatori PNS" (726258a6e7, adbe86728c). The hash used only the label columns. New rule: dated periods (month or day), 3 files or more, common columns 60% or more and every common numeric column. Result: 279 registers; the 4 series are out; experts, notaries, PCTE, Interreg and PNRR payments stay.
+  - **Year weight.** A year and a year range now weigh as a word (other numbers 0.25). Search on the 46 answerable question texts: first 3: 32 → 33; first 5: 35 → 37. q33 (an English question on a Romanian title) is still lost; it needs translation.
+  - **Catalog memory.** `--catalog-memory-limit` (512MB) on the main connection, also in the unit. RSS 781 MB after 21 mixed calls, with both limits (unit `MemoryMax=1500M`).
+
+**Hard**
+- **Register precision is about 75% to 85%.** In the builder's sample of 20 (new rule): about 15 right, 2 wrong (Jandarmerie statistics 7f43e07aab; a 3-row signature block 0c298b93bf), 3 doubtful. A wrong register reads only the newest file when no period is given; the caveat names the period and the file, and says how to read all files (`members="all"`). Opus accepts this because the caveat makes the choice visible; the next question run measures the effect.
+- The search proxy (question text, not agent queries) moves little. The acceptance queries move a lot: the q22 series from rank 15 to 2; the q06 table to rank 3 with `include_unchecked`.
+
+**Decided**
+- **Index limit 100 distinct values (the brief said 50).** The q06 key column `category` has 67 values. Cost: 33 MB instead of 19 MB.
+- **A register reads the newest file by default, with a caveat**, rather than a hint only. Rationale: registers answered by hand in runs 3 and 4 doubled counts (q13). Cost of a hint only: one more call for each register question, and agents that miss the hint.
+
+## 2026-12-08 — P12b4: MCP round 4 (Sonnet; Opus reviews)
+
+**Review fixes (Opus, same day)**
+- **Registers, new rule.** A pair of consecutive files counts when both have a month or day period, the columns with values in both files are 60% or more of the smaller file's columns and hold every numeric column of both, and the rows overlap by 50% or more on those columns (row-number columns left out). A series is a register when 60% or more of its pairs count and it has 3 files or more. Result: **279 registers of 1,483 series checked** (first rule: 884 of 2,359; second: 693). Index build 564 s (values 207 s, registers 357 s; slower because other work ran at the same time).
+- Acceptance: not registers: 4af5697ede, 9077eb3d38 (1 pair only), 726258a6e7, adbe86728c. Registers: experts cd5617d350, notaries fb2d2305c8 and f36c12fac7, PCTE 2401f4b566, Interreg 2bf8bb66ad, Plati PNRR 588f651613, Plati PNDL 5a6b02af17 and 8248ec47d7.
+- **Where my rule differs from the review text.** Only the "common columns" rule did not exclude the 4 series: 726258a6e7 and adbe86728c have the same column names in every file (the series view aligns them) and mostly zero rows, so their rows overlap 100%. The period rule does: a year, quarter or half year is a reporting period, not a list at a date (all 4 have such periods). I tested "the number of rows must change" and "compare rows with a non-zero value" first; both also removed PCTE and Interreg, so I dropped them. `Plati PNDL` 682b72798f and 4ffcd7301a (payment lists of each period, different rows in each file) are not registers.
+- **Sample of 20 registers** (seed 3, random.sample over the sorted list of 279), by the values of the first rows and the rows per file: 15 are lists in versions (Stadiu contracte / PCTE / Decizii de suspendare, 90 to 172 rows constant; Registrul National ONG 778 to 791; Plati PNRR 6,171 rows; PNDL lists that grow 98 to 139; Lista entitatilor publice). 2 are wrong: 7f43e07aab (Jandarmerie statistics of 2013-10, the values change) and 0c298b93bf (a 3-row signature block of a plan). 3 are doubtful: 5bbfe14964 (rows swing 13,661 / 2,388 / 14,036: two lists in one series), 6fa40508ff (36 rows, a date turns into a number) and dc9312cbc2 (PNDL I, 181 / 181 / 180 / 194 rows, likely versions). Right: about 15 of 20.
+- **Years.** A year (19xx, 20xx) now has the full word weight; other numbers keep 0.25. Search table, first 3 / first 5 cards: **before 32 / 35, after 33 / 37**. Per question (rank before, after): q09 none 6, q32 none 5, q41 none 1, q44 5 1, q25 6 4, q17 6 5, q49 1 2, q15 1 2, q07 4 7, q22 none 9 (no gain in the first 5), q02 10 none, q47 10 none, q33 1 none. **q33 is not repaired by the year weight.** The target table has a Romanian title; the question is English. Its words `counties`, `school`, `network` match English-language Interreg tables, whose title and values hold all three (weights 6.4, 4.8, 4.1), while the target holds `rural`, `units` and the two years. Equal word weights (before) gave the target rank 1 by chance.
+- **Memory.** `--catalog-memory-limit` (default 512MB) sets `memory_limit` of the main connection; the unit has `--memory-limit 700MB --catalog-memory-limit 512MB`. With both limits: startup 1.4 s ("ready in"), RSS 579 MB before the first call and 781 MB after 21 mixed calls (find_data x7, describe x4, query x6, column_values x2, run_sql x2, on series and tables of wave 2). Unit `MemoryMax` is 1500M. Peak was read as the RSS at the end of the calls (a lower bound).
+- Tests: 66 of 66 (`test_mcp_year_keeps_full_weight`, `test_mcp_catalog_memory_limit` added).
+
+**Done**
+- **Fix 1, search.** `tools/build-value-index.py` writes `valhay.duckdb` into the parsed folder: 1,896,017 folded cell values of the text columns with 100 distinct values or fewer, for 39,413 tables of tier A or B. Wave 2: 33.3 MB; the build takes 189 s for the values (6 workers) plus 171 s for the register flags (360 s in all). `api.py` attaches the file and searches it as column text (weight 1). Each query word weighs `ln(1 + N/df)` (N = 13,718 cards; a number weighs one quarter); a repeated word counts once. Series text now also holds the full column names (before: the first ones of `signature`). With `include_unchecked`, tier B layout and text tables can be cards (before: data and lookup only).
+- **Search table** (question text of the 46 answerable questions through `find_data`, tier A, 10 cards): source id or its series in the first 3 / first 5 cards: **before 32 / 35, after 33 / 36**. Better: q09 (none to 7), q32 (none to 7), q41 (none to 1), q44 (5 to 2), q25, q17, q49 (1 to 3). Worse: q07 (4 to 7), q02 (10 to none), q33 (1 to none), q47 (10 to none). No change for q06 (tier B, not shown without `include_unchecked`), q16, q22 (rank 9 in an earlier run, none in the last), q36.
+- **Acceptance queries:** (1) the ADR series `c36a527029` (the series of the q22 table) at rank 2 (before: 15); (2) rank 2 (before: not in the first 30); (3) `ca09f38a/0/0` at rank 3 (before: not found); (4) with `include_unchecked`, `ca09f38a/0/0` at rank 2. **Without `include_unchecked` the query cannot give the table: it is tier B, kind `layout`, in no series.** The brief did not allow a change of tiers.
+- **Fix 2, coverage.** `find_data` has `coverage` (`found` or `absent`) and, when absent, `coverage_note`. `match` counts a word in a column name or a cell value too. Measured on the question text: `absent` on 5 of 14 must-refuse and on 11 of 46 answerable questions. The signal is weak (see Hard).
+- **Fix 3** folded text filters (`matched_values` lists the raw values; `CLUJ` finds `Cluj`: 189 rows of the q22 table, before 0). **Fix 4** registers: 884 of 2,359 checked series are registers (offline, in `valhay.duckdb`); `query` and `column_values` read the newest file without a period; the experts series (q13, q20) gives 8,024 rows (before 45,228), the notaries 3,096 (before 18,509). **Fix 5** month, quarter, half year and year (`2024-05` on the ADR series: 9,256 rows, before 0). **Fix 6** `count_distinct` and `having`. **Fix 7** `differs` on cards with one title. **Fix 8** grader synonyms: the q42 answer of run 4 grades right; run 4 is now 57 of 60 (no key changed).
+- 10 new tests (`McpRound4Tests` and `test_mcp_same_title_cards_differ`); API tests 64 of 64; `test_link_keys` 4 of 4. The spec has a section "Additions of P12b4". `build-bundle.py` copies a filtered `valhay.duckdb`.
+- **Cost.** Startup 1.3 to 2.3 s (before 1.4 s). Memory after the search texts are built: 568 to 589 MB (before 379 MB); the API on port 8014 held 640 to 714 MB after about 20 calls. A `find_data` call takes about 0.3 s.
+
+**Hard**
+- (The register counts of the Done list below, 884, are from the first rule; the review fixes above replace them.)
+- The brief said 50 distinct values. The key column `category` of the q06 table has 67 (`Total excluding LULUCF` is a value of it), so the first index (50: 18.9 MB, 1,124,253 values) missed it. The limit is now 100 (33.3 MB). Cost: 14 MB more disk and about 190 MB more memory.
+- First registers (all columns hashed): 693 series. The experts series (rows the same, 3 columns added and 2 removed between files) was not a register. The second version hashes the columns that have values in every file and skips row-number columns: 884 registers; experts and notaries are in. Assumption: a register needs at least half of its pairs of consecutive files at 50% overlap or more. I did not check the 884 by hand; a series of cumulative payments ("Plati PNRR", 210 files) is a register by this rule, which is right for "newest file", but the 37% share may include series where each file is a new list. Spot check needed.
+- The word weights help little on a question text. A question holds rare words that are not topic words ("adunând", "insumeaza": a weight of 5.7) and English words with no Romanian twin ("transactions", "bailiffs"). Short queries (what the agents send) gain more: all 4 acceptance queries moved.
+- `coverage`: the rarest word of a question is often a verb or an English word, so 11 of 46 answerable questions get `absent`. The note therefore says to try the Romanian form or a synonym before a refusal. I added a few English function words to the stop words (`most`, `about`, `that`, ...); it changed the count by 1.
+- Tried and left: title bonus 3:2 and 4:3 instead of 2:1 (top-3 and top-5 the same, one point lower at 4:3).
+
+**Decided**
+- Index limit 100 values (not 50): see Hard. Cost of 50: q06 not found by cell value.
+- Registers are computed offline and stored in `valhay.duckdb`, not at run time: the comparison reads every row of a series (170 s for 2,463 series). Cost: a new parse needs a new build of the index; without the file no series is a register.
+- Tier B layout and text tables show with `include_unchecked` (the spec says tier B is shown on request). Cost: more cards from tier B when the owner asks for them.
+- `differs` is a new field next to `subtitle` (kept: tests and answers use it). Cost: about 100 bytes more on a same-title card.
+- `having` takes `eq ne gt ge lt le in` (not `contains`); the values of an aggregate are numbers.
+
 ## 2026-12-08 — P10e1: key columns, `link-keys.py` and `keys.duckdb` (Sonnet; Opus review)
 
 **Done**

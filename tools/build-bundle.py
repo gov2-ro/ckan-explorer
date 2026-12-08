@@ -5,7 +5,7 @@ Usage: python3 tools/build-bundle.py --parsed DIR --out DIR      (needs duckdb)
 The bundle holds the tier-A tables and every table that is a member of a series, of any tier.
 Without the tier-B members, many series lose files and their answers change.
 It has: tables/ (Parquet, same relative paths), series/ (the materialized series), a filtered catalog.duckdb
-(tables, resources, columns; no datapusher), a filtered enrich.duckdb (all four tables) and bundle.json.
+(tables, resources, columns; no datapusher), a filtered enrich.duckdb (all four tables), a filtered valhay.duckdb (P12b4, when the source has one) and bundle.json.
 The output folder must not exist. The source folder is read only.
 """
 import argparse, datetime, json, os, shutil, subprocess, sys, time
@@ -73,6 +73,13 @@ def build(parsed, out):
             con.execute('create table oe.%s as select * from se.%s where %s' % (name, name, flt))
         n_series = con.execute('select count(*) from oe.series').fetchone()[0]
         con.execute('detach oe')
+    src_vh = os.path.join(parsed, 'valhay.duckdb')
+    if os.path.isfile(src_vh) and has_en:       # P12b4: the value index and the register flags, for the bundled tables and series
+        con.execute('attach %s as sv (read_only)' % q(src_vh))
+        con.execute('attach %s as ov' % q(os.path.join(out, 'valhay.duckdb')))
+        con.execute('create table ov.vals as select * from sv.vals where table_id in (select table_id from ids)')
+        con.execute('create table ov.registers as select * from sv.registers where series_id in (select series_id from se.series_members where table_id in (select table_id from ids))')
+        con.execute('detach ov')
     con.close()
     try:
         commit = subprocess.run(['git', '-C', os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rev-parse', '--short', 'HEAD'],

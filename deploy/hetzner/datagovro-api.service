@@ -14,11 +14,12 @@ EnvironmentFile=/etc/datagovro/api.env
 # Listen on loopback only; cloudflared is the only client.
 # --forwarded-allow-ips 127.0.0.1 (not "*"): uvicorn takes the client address from the right-most
 # X-Forwarded-For entry that is not loopback. A visitor cannot forge it. The app does not read the header.
-# --memory-limit: DuckDB limit of the SQL connection. The Python process and the catalog need about 400 MB more.
+# --memory-limit: DuckDB limit of the SQL connection. --catalog-memory-limit: DuckDB limit of the catalog and search connection (P12b4).
+# The Python process needs about 200 MB more.
 ExecStart=/opt/datagovro/current/venv/bin/python /opt/datagovro/current/api.py \
     --parsed /opt/datagovro/current/bundle --catalog /opt/datagovro/current/datasets.jsonl \
     --host 127.0.0.1 --port 8010 --proxy-headers --allowed-host ${PUBLIC_NAME} \
-    --rate-limit 60 --global-rate-limit 300 --memory-limit 700MB
+    --rate-limit 60 --global-rate-limit 300 --memory-limit 700MB --catalog-memory-limit 512MB
 Restart=always
 RestartSec=5
 

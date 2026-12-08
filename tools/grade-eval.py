@@ -87,17 +87,23 @@ def has_number(nums, v, tol):
     return False
 
 
+SYNONYMS = {'feminin': ('female', 'women', 'woman', 'femei'), 'masculin': ('male', 'men', 'man', 'barbati'),
+            'urban': ('urban', 'urbana'), 'rural': ('rural', 'rurala')}      # a label of the key -> other words for it (P12b4)
+
+
 PERIOD = re.compile(r'^\d{4}(-(\d{2}|q[1-4]|s[12])(-\d{2})?)?$', re.I)
 
 
 def label_ok(cell, text_norm):
     """A text cell of a table row is a label. A period label ("2025-01", "2023-Q1") has many written forms
     ("ianuarie", "T1 2023"), so it does not count. Another label counts when the text holds it,
-    or half or more of its words of 3 letters or more."""
+    or half or more of its words of 3 letters or more, or a synonym from SYNONYMS (`female` for `Feminin`)."""
     if PERIOD.match(str(cell).strip()) or has_text(cell, text_norm):
         return True
-    words = [w for w in norm(cell).split() if len(w) >= 3]
     have = set(text_norm.split())
+    if any(w in have for w in SYNONYMS.get(norm(cell), ())):
+        return True
+    words = [w for w in norm(cell).split() if len(w) >= 3]
     if words and sum(1 for w in words if w in have) / len(words) >= 0.5:
         return True
     quoted = [norm(x) for x in re.findall(r'["„“”«»]([^"„“”«»]{2,})["„“”«»]', str(cell))]
