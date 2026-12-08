@@ -1,5 +1,29 @@
 # Activity
 
+## 2026-12-08 — Question run 3 on P12b3 (v5 data, 6 blind Sonnet agents)
+
+**Done**
+- Same 60 questions, same split (6 sets of 10), same prompt as run 2. API from commit `4d13cd8` on v5 data, port 8013, `--rate-limit 900`. Saved in `eval/runs/2026-12-08-v5-p12b3-sonnet/`.
+- Results (run 2 → run 3):
+
+| Measure | Run 2 | Run 3 |
+|---|---|---|
+| Right by the grader | 55 of 60 | 58 of 60 |
+| Right by hand | 56 of 60 | 60 of 60 (2 with a caveat, see below) |
+| Tool calls, mean / median / max | 4.35 / 3.5 / 19 | 4.58 / 4 / 22 |
+| Answers with `run_sql` | 0 | 2 (q37 to sum text amounts; q49 to check a count) |
+| Answers with a citation | 50 | 47 |
+
+- The grader marks q37 and q39 wrong: their keys want a refusal. By hand both are good answers. q37 gives the total that the file states, says that the agent cannot check it, and gives the sum of the 102 clean rows. q39 gives the national total for each of the 9 months, because the question names no month.
+- Fixed since run 2: q06 found the "Total excluding LULUCF" row through `values_in_totals_rows`; q22 kept the EUR rows out of the lei sum.
+
+**Hard**
+- More calls, not fewer: q39 (22 calls, 9 monthly VMI files that are not one series) and q06 (19 calls, many INSPIRE tables with the same title) carry the mean.
+- All 6 agents name the same top problem: when the data is absent, `find_data` returns weak cards and no clear "not here". `match` is `weak` for most answerable questions too.
+
+**Decided**
+- **No new MCP round before wave 2.** Wave 2 adds about 12,000 files and changes the series. The next run measures on wave 2, so the fixes go to the backlog first (5 new items). Cost of a round now: fixes tuned to data that changes in a few hours.
+
 ## 2026-12-08 — P13 page: data quality of data.gov.ro (Opus)
 
 **Done**
